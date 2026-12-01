@@ -849,6 +849,18 @@ TARGETS = {
         "output": LIB_DIR / "libblobulator.a",
         "extra_files": ["build_macos/stubs/blobulator_stub.cpp"],
     },
+    "dxvk_bridge": {
+        "type": "static",
+        "output": LIB_DIR / "libdxvk_bridge.a",
+        "includes": [
+            "togl/linuxwin",
+            "thirdparty/dxvk/include/native",
+            "thirdparty/dxvk/include/native/windows",
+            "thirdparty/dxvk/include/native/directx",
+        ],
+        "extra_files": ["togl/linuxwin/dxvk_bridge.cpp"],
+        "extra_cflags": ["-std=c++17"],
+    },
     "togl": {
         "type": "dylib",
         "output": BIN_DIR / "libtogl.dylib",
@@ -868,7 +880,7 @@ TARGETS = {
             "togl/linuxwin/cglmquery.cpp",
             "togl/linuxwin/intelglmallocworkaround.cpp",
         ],
-        "libs": ["tier0", "vstdlib", "tier1", "tier2", "interfaces", "mathlib", "SDL2"],
+        "libs": ["dxvk_bridge", "tier0", "vstdlib", "tier1", "tier2", "interfaces", "mathlib", "SDL2"],
         "frameworks": ["OpenGL", "Cocoa", "Carbon", "IOKit", "CoreFoundation", "QuartzCore"],
     },
     "filesystem_stdio": {
