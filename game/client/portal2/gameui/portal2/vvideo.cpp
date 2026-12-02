@@ -37,7 +37,7 @@ using namespace BaseModUI;
 int GetScreenAspectMode( int width, int height );
 
 #if defined( OSX )
-void ShowRestartConfirm( vgui::Panel *pParent, void (*pfnOnRestart)() );
+void ShowRestartConfirm( BaseModUI::CBaseModFrame *pParent, void (*pfnOnRestart)() );
 static void VideoApplyAndRestartCallback()
 {
 	Video *pSelf = static_cast< Video* >( CBaseModPanel::GetSingleton().GetWindow( WT_VIDEO ) );
@@ -784,7 +784,7 @@ void Video::PrepareResolutionList()
 	m_iResolutionHeight = m_nResolutionModes[ selectedItemID ].m_nHeight;
 }
 
-void ShowRestartConfirm( vgui::Panel *pParent, void (*pfnOnRestart)() )
+void ShowRestartConfirm( BaseModUI::CBaseModFrame *pParent, void (*pfnOnRestart)() )
 {
 #if defined( OSX )
 	GenericConfirmation *pConfirmation =

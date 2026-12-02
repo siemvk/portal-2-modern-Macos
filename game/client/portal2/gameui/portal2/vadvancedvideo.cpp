@@ -33,7 +33,7 @@ using namespace BaseModUI;
 
 extern int GetScreenAspectMode( int width, int height );
 extern void TriggerSettingsRestart();
-extern void ShowRestartConfirm( vgui::Panel *pParent, void (*pfnOnRestart)() );
+extern void ShowRestartConfirm( BaseModUI::CBaseModFrame *pParent, void (*pfnOnRestart)() );
 
 #if defined( OSX )
 static void AdvancedVideoApplyAndRestartCallback()
