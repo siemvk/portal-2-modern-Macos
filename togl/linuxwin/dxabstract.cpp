@@ -2022,6 +2022,11 @@ HRESULT IDirect3D9::CreateDevice(UINT Adapter,D3DDEVTYPE DeviceType,VD3DHWND hFo
 		if ( dev->m_pDepthStencil ) dev->m_pDepthStencil->AddRef();
 		g_pD3D_Device = dev;
 		g_bNullD3DDevice = false;
+		if ( g_pLauncherMgr )
+		{
+			uint rw = vkPP.backBufferWidth, rh = vkPP.backBufferHeight;
+			g_pLauncherMgr->RenderedSize( rw, rh, true );
+		}
 		*ppReturnedDeviceInterface = dev;
 		Msg( "[DXVK] Created D3D9 device (%ux%u, MSAA=%u)\n", vkPP.backBufferWidth, vkPP.backBufferHeight, vkPP.multiSampleType );
 		return S_OK;
@@ -2953,6 +2958,11 @@ HRESULT IDirect3DDevice9::Reset(D3DPRESENT_PARAMETERS* pPresentationParameters)
 			if ( m_pRenderTargets[0] ) m_pRenderTargets[0]->AddRef();
 			m_pDepthStencil = m_pDefaultDepthStencilSurface;
 			if ( m_pDepthStencil ) m_pDepthStencil->AddRef();
+			if ( g_pLauncherMgr )
+			{
+				uint rw = vkPP.backBufferWidth, rh = vkPP.backBufferHeight;
+				g_pLauncherMgr->RenderedSize( rw, rh, true );
+			}
 		}
 		return hr;
 	}
@@ -7230,7 +7240,17 @@ D3DXPLANE* D3DXPlaneTransform( D3DXPLANE *pOut, CONST D3DXPLANE *pP, CONST D3DXM
 
 IDirect3D9 *Direct3DCreate9(UINT SDKVersion)
 {
-	if ( CommandLine()->FindParm( "-vulkan" ) )
+	bool bUseVulkan = ( CommandLine()->FindParm( "-vulkan" ) != 0 );
+	if ( !bUseVulkan && CommandLine()->FindParm( "-opengl" ) == 0 )
+	{
+		if ( FILE *f = fopen( "portal2/cfg/renderer.txt", "r" ) )
+		{
+			char buf[32] = {};
+			bUseVulkan = ( fgets( buf, sizeof( buf ), f ) && strncmp( buf, "vulkan", 6 ) == 0 );
+			fclose( f );
+		}
+	}
+	if ( bUseVulkan )
 	{
 		void *vkD3D9 = DxvkBridge_Create9( SDKVersion );
 		if ( !vkD3D9 )

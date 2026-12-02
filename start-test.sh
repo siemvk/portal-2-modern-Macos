@@ -29,14 +29,10 @@ MAPS=(
   "sp_a4_finale4|Ch.9 - Final Boss (Wheatley)"
 )
 
-FULLRES=0
 MAP=""
 
 if [ $# -ge 1 ]; then
   MAP="$1"
-  if [ "${2:-}" = "--fullres" ]; then
-    FULLRES=1
-  fi
 else
   echo "============================================================"
   echo "  Portal 2 (macOS ARM64) - Select a Level"
@@ -52,10 +48,6 @@ else
     IFS='|' read -r MAP _ <<< "${MAPS[$((CHOICE-1))]}"
   else
     MAP="$CHOICE"
-  fi
-  read -r -p "Full-res 2560x1600 fullscreen? (y/N): " FR
-  if [[ "$FR" =~ ^[Yy]$ ]]; then
-    FULLRES=1
   fi
 fi
 
@@ -112,13 +104,7 @@ EOF
 fi
 
 cd "$GAME_DIR"
-if [ "$FULLRES" -eq 1 ]; then
-  VIDEO_ARGS=(-fullscreen -w 2560 -h 1600)
-  COMMON_ARGS=(+sv_cheats 1 +cl_showfps 2 +mat_vsync 0 +fps_max 0)
-else
-  VIDEO_ARGS=(-windowed -w 1280 -h 720)
-  COMMON_ARGS=(+sv_cheats 1 +cl_showfps 2)
-fi
+COMMON_ARGS=(+sv_cheats 1)
 
 if [ "$MAP" = "menu" ]; then
   EXTRA_ARGS=("${COMMON_ARGS[@]}")
@@ -129,10 +115,9 @@ else
   echo "Controls: WASD/Space/E/ESC | P=teleport | V=noclip | G=portalgun"
 fi
 echo "Full logs: build_macos/p2run.log & build_macos/game/portal2/console.log"
+DYLD_FALLBACK_LIBRARY_PATH="/opt/homebrew/lib:${DYLD_FALLBACK_LIBRARY_PATH:-}" \
 PORTAL2_NO_ALERTS=1 ./portal2_osx \
   -game portal2 \
-  "${VIDEO_ARGS[@]}" \
-  -vulkan \
   -novid -condebug -glmdisablemtgl \
   "${EXTRA_ARGS[@]}" > "$ROOT_DIR/build_macos/p2run.log" 2>&1
 EXIT_CODE=$?

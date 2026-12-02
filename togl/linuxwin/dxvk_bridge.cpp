@@ -6,16 +6,27 @@
 #include <d3d9.h>
 #include <dlfcn.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 typedef ::IDirect3D9 *(*PFN_Direct3DCreate9)(UINT);
+typedef void (*PFN_DxvkGetCompilerProgress)(void *, uint64_t *, uint64_t *);
 
 static void *s_dxvkLib = nullptr;
 static PFN_Direct3DCreate9 s_pfnDirect3DCreate9 = nullptr;
+static PFN_DxvkGetCompilerProgress s_pfnGetCompilerProgress = nullptr;
 
 static bool EnsureDxvkLoaded() {
 	if ( s_pfnDirect3DCreate9 )
 		return true;
+
+	// Ensure MoltenVK/DXVK defaults match start-vulkan.sh when launched from Portal 2.app or start-test.sh
+	setenv( "VK_ICD_FILENAMES", "/opt/homebrew/etc/vulkan/icd.d/MoltenVK_icd.json", 0 );
+	setenv( "MVK_CONFIG_USE_MTLHEAP", "0", 0 );
+	setenv( "MVK_CONFIG_SHOULD_MAXIMIZE_CONCURRENT_COMPILATION", "1", 0 );
+	setenv( "DXVK_LOG_LEVEL", "warn", 0 );
+	setenv( "DXVK_LOG_PATH", "none", 0 );
 
 	const char *candidates[] = {
 		"@loader_path/libdxvk_d3d9.dylib",
@@ -39,6 +50,7 @@ static bool EnsureDxvkLoaded() {
 		fprintf( stderr, "[DXVK-Bridge] dlsym(Direct3DCreate9) failed: %s\n", dlerror() );
 		return false;
 	}
+	s_pfnGetCompilerProgress = reinterpret_cast<PFN_DxvkGetCompilerProgress>( dlsym( s_dxvkLib, "DxvkGetCompilerProgress" ) );
 	return true;
 }
 
@@ -417,6 +429,71 @@ int32_t DxvkBridge_Clear( void *pDev, uint32_t count, const DxvkRect *pRects, ui
 }
 
 int32_t DxvkBridge_Present( void *pDev, const DxvkRect *pSrc, const DxvkRect *pDst, void *hDestWindow ) {
+	static const char *s_precompileEnv = getenv( "DXVK_PRECOMPILE_SCREEN" );
+	static const bool s_precompileEnabled = ( s_precompileEnv && s_precompileEnv[0] != '\0' && s_precompileEnv[0] != '0' );
+	if ( s_precompileEnabled && s_pfnGetCompilerProgress ) {
+		uint64_t done = 0, total = 0;
+		s_pfnGetCompilerProgress( pDev, &done, &total );
+		if ( total > 0 && done < total ) {
+			::IDirect3DDevice9 *dev = static_cast<::IDirect3DDevice9 *>( pDev );
+			::IDirect3DSurface9 *bb = nullptr;
+			D3DSURFACE_DESC desc = {};
+			if ( SUCCEEDED( dev->GetBackBuffer( 0, 0, D3DBACKBUFFER_TYPE_MONO, &bb ) ) && bb ) {
+				bb->GetDesc( &desc );
+				bb->Release();
+			}
+			int w = desc.Width ? (int)desc.Width : 1280;
+			int h = desc.Height ? (int)desc.Height : 720;
+			int barW = ( w * 50 ) / 100;
+			int barH = ( h * 2 ) / 100;
+			if ( barH < 14 ) barH = 14;
+			int barX = ( w - barW ) / 2;
+			int barY = ( h - barH ) / 2;
+			int pad = 4;
+
+			DWORD prevScissor = 0;
+			dev->GetRenderState( D3DRS_SCISSORTESTENABLE, &prevScissor );
+			dev->SetRenderState( D3DRS_SCISSORTESTENABLE, FALSE );
+
+			fprintf( stderr, "[DXVK-Precompile] Compiling shaders (%llu/%llu)...\n",
+				(unsigned long long)done, (unsigned long long)total );
+			int idleTicks = 0;
+			uint64_t lastLogged = 0;
+			while ( true ) {
+				s_pfnGetCompilerProgress( pDev, &done, &total );
+				if ( total > 0 && done >= total ) {
+					if ( ++idleTicks >= 6 ) // ~180ms grace period for newly queued state-cache tasks
+						break;
+				} else {
+					idleTicks = 0;
+				}
+				if ( done - lastLogged >= 25 || done == total ) {
+					lastLogged = done;
+					double pct = total ? ( 100.0 * (double)done / (double)total ) : 100.0;
+					fprintf( stderr, "[DXVK-Precompile] Shaders: %llu/%llu (%.1f%%)\n",
+						(unsigned long long)done, (unsigned long long)total, pct );
+				}
+				// Dark Portal 2 background + subtle frame + Aperture cyan progress bar
+				D3DRECT bgRect = { 0, 0, w, h };
+				D3DRECT borderRect = { barX - pad, barY - pad, barX + barW + pad, barY + barH + pad };
+				D3DRECT trackRect = { barX, barY, barX + barW, barY + barH };
+				int fillW = total ? (int)( ( (uint64_t)barW * done ) / total ) : barW;
+				if ( fillW > barW ) fillW = barW;
+				D3DRECT fillRect = { barX, barY, barX + fillW, barY + barH };
+
+				dev->Clear( 1, &bgRect, D3DCLEAR_TARGET, D3DCOLOR_XRGB( 14, 18, 24 ), 1.0f, 0 );
+				dev->Clear( 1, &borderRect, D3DCLEAR_TARGET, D3DCOLOR_XRGB( 45, 60, 75 ), 1.0f, 0 );
+				dev->Clear( 1, &trackRect, D3DCLEAR_TARGET, D3DCOLOR_XRGB( 22, 28, 36 ), 1.0f, 0 );
+				if ( fillW > 0 )
+					dev->Clear( 1, &fillRect, D3DCLEAR_TARGET, D3DCOLOR_XRGB( 0, 178, 255 ), 1.0f, 0 );
+				dev->Present( nullptr, nullptr, static_cast<HWND>( hDestWindow ), nullptr );
+				usleep( 30000 );
+			}
+			dev->SetRenderState( D3DRS_SCISSORTESTENABLE, prevScissor );
+			fprintf( stderr, "[DXVK-Precompile] Done! (%llu/%llu pipelines ready)\n",
+				(unsigned long long)done, (unsigned long long)total );
+		}
+	}
 	RECT sr, dr;
 	const RECT *psr = pSrc ? ( sr = ToVkRect( *pSrc ), &sr ) : nullptr;
 	const RECT *pdr = pDst ? ( dr = ToVkRect( *pDst ), &dr ) : nullptr;
@@ -679,7 +756,14 @@ int32_t DxvkBridge_CreateVertexDeclaration( void *pDev, const DxvkVertexElement 
 	for ( ; n < 64; ++n ) {
 		vkElems[n].Stream = pElems[n].stream;
 		vkElems[n].Offset = pElems[n].offset;
-		vkElems[n].Type = pElems[n].type;
+		// Source Engine with DX_TO_GL_ABSTRACTION defines OPENGL_SWAP_COLORS (imesh.h, l_studio.cpp),
+		// pre-swapping R<->B in vertex buffers for all D3DDECLTYPE_D3DCOLOR attributes (colors,
+		// static prop lighting, and BLENDINDICES bone indices) because togl's OpenGL path binds
+		// D3DCOLOR as unswapped GL_UNSIGNED_BYTE RGBA. Map D3DCOLOR -> UBYTE4N (VK_FORMAT_R8G8B8A8_UNORM)
+		// so DXVK doesn't swap R<->B a second time (which broke bone index 0<->2 and vertex colors).
+		vkElems[n].Type = ( pElems[n].stream != 0xFF && pElems[n].type == D3DDECLTYPE_D3DCOLOR )
+			? D3DDECLTYPE_UBYTE4N
+			: pElems[n].type;
 		vkElems[n].Method = pElems[n].method;
 		vkElems[n].Usage = pElems[n].usage;
 		vkElems[n].UsageIndex = pElems[n].usageIndex;
@@ -742,6 +826,16 @@ int32_t DxvkBridge_SetIndices( void *pDev, void *pIB ) {
 }
 
 int32_t DxvkBridge_SetRenderState( void *pDev, uint32_t state, uint32_t value ) {
+	if ( state == D3DRS_DEPTHBIAS && value != 0 ) {
+		// Portal 2's #ifdef OSX mat_depthbias_decal defaults to -0.25 (glPolygonOffset units)
+		// instead of D3D9 normalized depth units (-0.0000038 = -0.25 / 65536).
+		float f = 0.0f;
+		memcpy( &f, &value, sizeof( f ) );
+		if ( f <= -0.01f || f >= 0.01f ) {
+			f /= 65536.0f;
+			memcpy( &value, &f, sizeof( value ) );
+		}
+	}
 	return static_cast<::IDirect3DDevice9 *>( pDev )->SetRenderState( static_cast<D3DRENDERSTATETYPE>( state ), value );
 }
 

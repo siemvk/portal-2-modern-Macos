@@ -437,6 +437,15 @@ InitReturnVal_t CSDLMgr::Init()
 	SDL_SetHint( "SDL_VIDEO_X11_XVIDMODE", "0" );
 
 	m_bVulkan = ( CommandLine()->FindParm( "-vulkan" ) != 0 );
+	if ( !m_bVulkan && CommandLine()->FindParm( "-opengl" ) == 0 )
+	{
+		if ( FILE *f = fopen( "portal2/cfg/renderer.txt", "r" ) )
+		{
+			char buf[32] = {};
+			m_bVulkan = ( fgets( buf, sizeof( buf ), f ) && strncmp( buf, "vulkan", 6 ) == 0 );
+			fclose( f );
+		}
+	}
 
 	if (!SDL_WasInit(SDL_INIT_VIDEO))
 	{

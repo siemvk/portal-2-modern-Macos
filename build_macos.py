@@ -1226,6 +1226,7 @@ if [ -d "$STEAM_DIR/portal2/cfg" ]; then
 fi
 
 cd "$RUN_DIR"
+export DYLD_FALLBACK_LIBRARY_PATH="/opt/homebrew/lib:${DYLD_FALLBACK_LIBRARY_PATH:-}"
 export PORTAL2_NO_ALERTS=1
 exec "$BUNDLE_GAME/portal2_osx" -game portal2 -novid -glmdisablemtgl "$@" >> "$DATA_DIR/portal2.log" 2>&1
 """
