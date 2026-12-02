@@ -1116,6 +1116,26 @@ TARGETS = {
 }
 
 
+def ensure_vphysics_jolt_patched():
+    vjolt_dir = ROOT / "thirdparty" / "vphysics-jolt"
+    patch_file = ROOT / "patches" / "vphysics-jolt.patch"
+    if not vjolt_dir.is_dir():
+        print(f"Missing {vjolt_dir}. Clone it with:")
+        print("  git clone --recursive https://github.com/misyltoad/VPhysics-Jolt.git thirdparty/vphysics-jolt && git -C thirdparty/vphysics-jolt checkout 4c9016b")
+        sys.exit(1)
+    if not patch_file.is_file():
+        return
+    # Already applied?
+    if subprocess.run(["git", "-C", str(vjolt_dir), "apply", "--check", "--reverse", str(patch_file)], capture_output=True).returncode == 0:
+        return
+    # Cleanly applicable?
+    if subprocess.run(["git", "-C", str(vjolt_dir), "apply", "--check", str(patch_file)], capture_output=True).returncode == 0:
+        subprocess.run(["git", "-C", str(vjolt_dir), "apply", str(patch_file)], check=True)
+        print(f"  [PATCH] Applied {patch_file.relative_to(ROOT)}")
+    else:
+        print(f"  [WARN] {patch_file.relative_to(ROOT)} does not apply cleanly (local edits in thirdparty/vphysics-jolt?)")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("targets", nargs="*", default=["tier0"])
@@ -1134,6 +1154,8 @@ def main():
     PORTAL2_BIN_DIR.mkdir(parents=True, exist_ok=True)
 
     target_list = list(TARGETS.keys()) if "all" in args.targets else args.targets
+    if any(t in ("vphysics", "joltphysics") for t in target_list):
+        ensure_vphysics_jolt_patched()
     for t in target_list:
         if t not in TARGETS:
             print(f"Unknown target: {t}")

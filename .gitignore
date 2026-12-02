@@ -1,4 +1,6 @@
-build_macos/
+build_macos/*
+!build_macos/compat_inc/
+!build_macos/stubs/
 __pycache__/
 *.pyc
 .DS_Store
