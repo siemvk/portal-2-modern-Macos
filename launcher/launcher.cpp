@@ -1447,8 +1447,11 @@ static void ApplyMacOSFpsOverlayEnv()
 		}
 		else
 		{
-			setenv( "MTL_HUD_ENABLED", "1", 1 );
+			// macOS OpenGL (NSOpenGLContext) does not expose a CAMetalLayer for MTL_HUD_ENABLED;
+			// fall back to Source's cl_showfps 2.
+			unsetenv( "MTL_HUD_ENABLED" );
 			unsetenv( "DXVK_HUD" );
+			CommandLine()->AppendParm( "+cl_showfps", "2" );
 		}
 	}
 	else if ( mode == 1 )
