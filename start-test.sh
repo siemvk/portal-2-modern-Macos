@@ -63,6 +63,54 @@ pkill -9 portal2_osx 2>/dev/null || true
 sleep 0.5
 rm -rf "$GAME_DIR/portal2/screenshots" "$GAME_DIR/portal2/console.log" "$ROOT_DIR/build_macos/p2run.log"
 
+# Auto-link retail Steam Portal 2 assets on fresh clones
+if [ ! -e "$GAME_DIR/portal2/pak01_dir.vpk" ]; then
+  STEAM_DIR="${PORTAL2_STEAM_DIR:-$HOME/Library/Application Support/Steam/steamapps/common/Portal 2}"
+  if [ ! -d "$STEAM_DIR/portal2" ]; then
+    echo "Error: Steam Portal 2 not found at '$STEAM_DIR' (set PORTAL2_STEAM_DIR to override)."
+    exit 1
+  fi
+  mkdir -p "$GAME_DIR/portal2/cfg"
+  [ -e "$GAME_DIR/steam_appid.txt" ] || echo "620" > "$GAME_DIR/steam_appid.txt"
+  if [ ! -e "$GAME_DIR/portal2/gameinfo.txt" ]; then
+    cat > "$GAME_DIR/portal2/gameinfo.txt" <<'EOF'
+"GameInfo"
+{
+	game 		"PORTAL 2"
+	title 		"PORTAL 2"
+	GameData	"portal2.fgd"
+	gamelogo 	1
+	SupportsDX8     0
+	SupportsXbox360 1
+	FileSystem
+	{
+		SteamAppId				620
+		ToolsAppId				211
+		SearchPaths
+		{
+			Game				|gameinfo_path|.
+			Game				update
+			Game				portal2_dlc2
+			Game				portal2_dlc1
+		}
+	}
+}
+EOF
+  fi
+  for d in platform update portal2_dlc1 portal2_dlc2; do
+    [ -e "$STEAM_DIR/$d" ] && ln -sfn "$STEAM_DIR/$d" "$GAME_DIR/$d"
+  done
+  for item in "$STEAM_DIR/portal2"/*; do
+    base="$(basename "$item")"
+    case "$base" in bin|cfg|gameinfo.txt) continue ;; esac
+    [ -e "$GAME_DIR/portal2/$base" ] || ln -s "$item" "$GAME_DIR/portal2/$base"
+  done
+  for item in "$STEAM_DIR/portal2/cfg"/*; do
+    base="$(basename "$item")"
+    [ -e "$GAME_DIR/portal2/cfg/$base" ] || ln -s "$item" "$GAME_DIR/portal2/cfg/$base"
+  done
+fi
+
 cd "$GAME_DIR"
 if [ "$FULLRES" -eq 1 ]; then
   VIDEO_ARGS=(-fullscreen -w 2560 -h 1600)
