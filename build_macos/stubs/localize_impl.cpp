@@ -71,7 +71,16 @@ public:
 		m_Files.push_back( fileName );
 		CUtlBuffer buf;
 		if ( !g_pFullFileSystem->ReadFile( fileName, pPathID, buf ) )
-			return false;
+		{
+			for ( size_t i = 0; i < resolved.size(); ++i )
+			{
+				if ( resolved[i] >= 'A' && resolved[i] <= 'Z' ) resolved[i] = resolved[i] - 'A' + 'a';
+				else if ( resolved[i] == '\\' ) resolved[i] = '/';
+			}
+			fileName = resolved.c_str();
+			if ( !g_pFullFileSystem->ReadFile( fileName, pPathID, buf ) )
+				return false;
+		}
 		const unsigned char *data = (const unsigned char *)buf.Base();
 		int sz = buf.TellPut();
 		std::string utf8;
