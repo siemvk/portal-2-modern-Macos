@@ -332,9 +332,9 @@ void CInput::GetWindowCenter( int&x, int& y )
 //-----------------------------------------------------------------------------
 void CInput::ResetMouse( void )
 {
-	//On Linux, we don't warp the mouse to the middle of the screen,
+	//On Linux/macOS (USE_SDL), we don't warp the mouse to the middle of the screen,
 	//since CSDLMgr has its own handling of the mouse.
-#ifndef LINUX
+#if !defined( LINUX ) && !defined( USE_SDL )
 	int x, y;
 	GetWindowCenter( x,  y );
 	SetMousePos( x, y );	
