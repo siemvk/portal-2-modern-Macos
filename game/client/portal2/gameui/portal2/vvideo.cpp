@@ -767,9 +767,9 @@ void Video::PrepareResolutionList()
 	m_iResolutionHeight = m_nResolutionModes[ selectedItemID ].m_nHeight;
 }
 
-void TriggerSettingsRestart()
-{
 #if defined( OSX )
+static void DoSettingsRestartCallback()
+{
 	CommandLine()->RemoveParm( "+map" );
 	CommandLine()->RemoveParm( "+load" );
 	if ( engine->IsInGame() && !GameUI().IsInBackgroundLevel() )
@@ -778,6 +778,33 @@ void TriggerSettingsRestart()
 		CommandLine()->AppendParm( "+load", "_settings_restart" );
 	}
 	engine->ClientCmd_Unrestricted( "_restart\n" );
+}
+#endif
+
+void TriggerSettingsRestart()
+{
+#if defined( OSX )
+	GenericConfirmation *pConfirmation =
+		static_cast< GenericConfirmation* >( CBaseModPanel::GetSingleton().OpenWindow( WT_GENERICCONFIRMATION, NULL, true ) );
+	if ( pConfirmation )
+	{
+		const bool bInGame = engine->IsInGame() && !GameUI().IsInBackgroundLevel();
+		GenericConfirmation::Data_t data;
+		data.pWindowTitle = "RESTART REQUIRED";
+		data.pMessageText = bInGame
+			? "Portal 2 needs to restart to apply your video settings. Your current game will be saved and resumed."
+			: "Portal 2 needs to restart to apply your video settings.";
+		data.bOkButtonEnabled = true;
+		data.pOkButtonText = "RESTART";
+		data.pfnOkCallback = &DoSettingsRestartCallback;
+		data.bCancelButtonEnabled = true;
+		data.pCancelButtonText = "LATER";
+		pConfirmation->SetUsageData( data );
+	}
+	else
+	{
+		DoSettingsRestartCallback();
+	}
 #endif
 }
 
