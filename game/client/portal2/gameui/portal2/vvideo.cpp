@@ -85,6 +85,9 @@ m_autodelete_pResourceLoadConditions( (KeyValues*) NULL )
 	m_bPreferRecommendedResolution = false;
 	m_bDirtyValues = false;
 	m_bEnableApply = false;
+#if defined( OSX )
+	m_iFpsOverlay = 0;
+#endif
 
 	SetFooterEnabled( true );
 	UpdateFooter();
@@ -125,6 +128,25 @@ void Video::ApplySchemeSettings( vgui::IScheme *pScheme )
 
 	if ( m_drpSplitScreenDirection )
 	{
+#if defined( OSX )
+		m_drpSplitScreenDirection->SetText( "FPS OVERLAY" );
+		m_drpSplitScreenDirection->ModifySelectionString( "#L4D360UI_SplitScreenDirection_Default", "Off" );
+		m_drpSplitScreenDirection->ModifySelectionString( "#L4D360UI_SplitScreenDirection_Horizontal", "In-Game" );
+		m_drpSplitScreenDirection->ModifySelectionString( "#L4D360UI_SplitScreenDirection_Vertical", "Native HUD" );
+		m_drpSplitScreenDirection->SetEnabled( true );
+		m_iFpsOverlay = 0;
+		if ( FILE *f = fopen( "portal2/cfg/fps_overlay.txt", "r" ) )
+		{
+			char buf[32] = {};
+			if ( fgets( buf, sizeof( buf ), f ) )
+			{
+				if ( strncmp( buf, "native", 6 ) == 0 ) m_iFpsOverlay = 2;
+				else if ( strncmp( buf, "ingame", 6 ) == 0 ) m_iFpsOverlay = 1;
+			}
+			fclose( f );
+		}
+		m_drpSplitScreenDirection->SetCurrentSelection( m_iFpsOverlay == 2 ? "Native HUD" : ( m_iFpsOverlay == 1 ? "In-Game" : "Off" ) );
+#else
 		const AspectRatioInfo_t &aspectRatioInfo = materials->GetAspectRatioInfo();
 		bool bWidescreen = aspectRatioInfo.m_bIsWidescreen;
 
@@ -150,6 +172,7 @@ void Video::ApplySchemeSettings( vgui::IScheme *pScheme )
 				m_drpSplitScreenDirection->SetCurrentSelection( "#L4D360UI_SplitScreenDirection_Default" );
 			}
 		}
+#endif
 	}
 
 	UpdateFooter();
@@ -470,8 +493,12 @@ void Video::OnCommand( const char *command )
 	{
 		if ( m_drpSplitScreenDirection && m_drpSplitScreenDirection->IsEnabled() )
 		{
+#if defined( OSX )
+			m_iFpsOverlay = 0;
+#else
 			CGameUIConVarRef ss_splitmode( "ss_splitmode" );
 			ss_splitmode.SetValue( 0 );
+#endif
 			m_bDirtyValues = true;
 		}
 	}
@@ -479,8 +506,12 @@ void Video::OnCommand( const char *command )
 	{
 		if ( m_drpSplitScreenDirection && m_drpSplitScreenDirection->IsEnabled() )
 		{
+#if defined( OSX )
+			m_iFpsOverlay = 1;
+#else
 			CGameUIConVarRef ss_splitmode( "ss_splitmode" );
 			ss_splitmode.SetValue( 1 );
+#endif
 			m_bDirtyValues = true;
 		}
 	}
@@ -488,8 +519,12 @@ void Video::OnCommand( const char *command )
 	{
 		if ( m_drpSplitScreenDirection && m_drpSplitScreenDirection->IsEnabled() )
 		{
+#if defined( OSX )
+			m_iFpsOverlay = 2;
+#else
 			CGameUIConVarRef ss_splitmode( "ss_splitmode" );
 			ss_splitmode.SetValue( 2 );
+#endif
 			m_bDirtyValues = true;
 		}
 	}
@@ -832,6 +867,11 @@ void Video::ApplyChanges()
 	{
 #if defined( OSX )
 		{
+			if ( FILE *f = fopen( "portal2/cfg/fps_overlay.txt", "w" ) )
+			{
+				fputs( m_iFpsOverlay == 2 ? "native\n" : ( m_iFpsOverlay == 1 ? "ingame\n" : "off\n" ), f );
+				fclose( f );
+			}
 			CGameUIConVarRef mat_powersavingsmode( "mat_powersavingsmode" );
 			mat_powersavingsmode.SetValue( m_nPowerSavingsMode );
 			if ( m_bDirtyValues )

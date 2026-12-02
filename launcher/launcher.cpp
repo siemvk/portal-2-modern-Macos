@@ -1413,6 +1413,60 @@ public:
 //			nCmdShow - 
 // Output : int APIENTRY
 //-----------------------------------------------------------------------------
+#if defined( OSX )
+static void ApplyMacOSFpsOverlayEnv()
+{
+	int mode = 0; // 0 = off, 1 = ingame (cl_showfps 2), 2 = native (DXVK_HUD / MTL_HUD_ENABLED)
+	if ( FILE *f = fopen( "portal2/cfg/fps_overlay.txt", "r" ) )
+	{
+		char buf[32] = {};
+		if ( fgets( buf, sizeof( buf ), f ) )
+		{
+			if ( strncmp( buf, "native", 6 ) == 0 ) mode = 2;
+			else if ( strncmp( buf, "ingame", 6 ) == 0 ) mode = 1;
+		}
+		fclose( f );
+	}
+	bool bVulkan = ( CommandLine()->FindParm( "-vulkan" ) != 0 );
+	if ( !bVulkan && CommandLine()->FindParm( "-opengl" ) == 0 )
+	{
+		if ( FILE *f = fopen( "portal2/cfg/renderer.txt", "r" ) )
+		{
+			char buf[32] = {};
+			bVulkan = ( fgets( buf, sizeof( buf ), f ) && strncmp( buf, "vulkan", 6 ) == 0 );
+			fclose( f );
+		}
+	}
+	if ( mode == 2 )
+	{
+		CommandLine()->RemoveParm( "+cl_showfps" );
+		if ( bVulkan )
+		{
+			setenv( "DXVK_HUD", "fps,devinfo,api,compiler", 1 );
+			unsetenv( "MTL_HUD_ENABLED" );
+		}
+		else
+		{
+			setenv( "MTL_HUD_ENABLED", "1", 1 );
+			unsetenv( "DXVK_HUD" );
+		}
+	}
+	else if ( mode == 1 )
+	{
+		unsetenv( "MTL_HUD_ENABLED" );
+		unsetenv( "DXVK_HUD" );
+		CommandLine()->RemoveParm( "+cl_showfps" );
+		CommandLine()->AppendParm( "+cl_showfps", "2" );
+	}
+	else
+	{
+		unsetenv( "MTL_HUD_ENABLED" );
+		unsetenv( "DXVK_HUD" );
+		CommandLine()->RemoveParm( "+cl_showfps" );
+	}
+}
+#endif
+
 #ifdef WIN32
 extern "C" __declspec(dllexport) int LauncherMain( HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine, int nCmdShow )
 #elif defined( _PS3 )
@@ -1741,6 +1795,9 @@ extern "C" DLL_EXPORT int LauncherMain( int argc, char **argv )
 	while ( bRestart )
 	{
 		bRestart = false;
+#if defined( OSX )
+		ApplyMacOSFpsOverlayEnv();
+#endif
 
 		CSourceAppSystemGroup sourceSystems;
 		CSteamApplication steamApplication( &sourceSystems );
@@ -1800,6 +1857,7 @@ extern "C" DLL_EXPORT int LauncherMain( int argc, char **argv )
 			uint32_t exeSize = sizeof( exePath );
 			if ( _NSGetExecutablePath( exePath, &exeSize ) == 0 )
 			{
+				ApplyMacOSFpsOverlayEnv();
 				int nParms = CommandLine()->ParmCount();
 				CUtlVector<char *> argv;
 				argv.AddToTail( exePath );
