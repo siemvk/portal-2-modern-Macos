@@ -1808,6 +1808,7 @@ extern "C" DLL_EXPORT int LauncherMain( int argc, char **argv )
 					argv.AddToTail( const_cast<char *>( CommandLine()->GetParm( i ) ) );
 				}
 				argv.AddToTail( NULL );
+				ReleaseSourceMutex();
 				execv( exePath, argv.Base() );
 			}
 		}
