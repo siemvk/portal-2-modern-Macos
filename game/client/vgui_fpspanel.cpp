@@ -111,6 +111,7 @@ private:
 	enum { SERVER_TIME_HISTORY = 32 };
 
 	vgui::HFont		m_hFont;
+	vgui::HFont		m_hHudFont;
 	float			m_AverageFPS;
 	float			m_lastRealTime;
 	float			m_pServerTimes[SERVER_TIME_HISTORY];
@@ -144,6 +145,7 @@ CFPSPanel::CFPSPanel( vgui::VPANEL parent ) : BaseClass( NULL, "CFPSPanel" )
 	SetPaintBackgroundEnabled( false );
 					    
 	m_hFont = 0;
+	m_hHudFont = 0;
 	m_nLinesNeeded = 5;		  
 
 	ComputeSize();
@@ -189,7 +191,8 @@ void CFPSPanel::ComputeSize( void )
 		y += XBOX_MINBORDERSAFE * tall;
 	}
 	SetPos( x, y );
-	SetSize( wide, ( m_nLinesNeeded + 2 ) * vgui::surface()->GetFontTall( m_hFont ) + 4 );
+	int h = MAX( ( m_nLinesNeeded + 2 ) * vgui::surface()->GetFontTall( m_hFont ) + 4, 140 );
+	SetSize( wide, h );
 }
 
 void CFPSPanel::ApplySchemeSettings(vgui::IScheme *pScheme)
@@ -197,6 +200,11 @@ void CFPSPanel::ApplySchemeSettings(vgui::IScheme *pScheme)
 	BaseClass::ApplySchemeSettings(pScheme);
 
 	m_hFont = pScheme->GetFont( IsGameConsole() ? "DebugFixed" : "DefaultFixedOutline" );
+	if ( !m_hHudFont )
+	{
+		m_hHudFont = vgui::surface()->CreateFont();
+		vgui::surface()->SetFontGlyphSet( m_hHudFont, "Menlo", 22, 700, 0, 0, vgui::ISurface::FONTFLAG_ANTIALIAS | vgui::ISurface::FONTFLAG_DROPSHADOW );
+	}
 	Assert( m_hFont );
 
 	ComputeSize();
@@ -312,7 +320,39 @@ void CFPSPanel::Paint()
 		uiAPCI = g_pMaterialSystem->GetFrameTimestamps( apci, aici );
 	}
 
-	if ( nFPSMode == 3 )
+	if ( nFPSMode == 5 )
+	{
+		float flFrameTime = ( m_lastRealTime > 0.0f && realFrameTime > 0.0f ) ? realFrameTime : gpGlobals->absoluteframetime;
+		m_lastRealTime = gpGlobals->realtime;
+		if ( flFrameTime > 0.0f )
+		{
+			const float flNewFps = 1.0f / flFrameTime;
+			m_AverageFPS = ( m_AverageFPS < 0.0f ) ? flNewFps : ( m_AverageFPS * 0.9f + flNewFps * 0.1f );
+			int nFps = (int)( m_AverageFPS + 0.5f );
+			float flMs = ( m_AverageFPS > 0.0f ) ? ( 1000.0f / m_AverageFPS ) : 0.0f;
+			unsigned char ucColor[3];
+			GetFPSColor( nFps, ucColor );
+			vgui::HFont hudFont = m_hHudFont ? m_hHudFont : m_hFont;
+			int fh = vgui::surface()->GetFontTall( hudFont ) + 4;
+			static char s_szGpu[128] = "";
+			if ( !s_szGpu[0] && materials )
+			{
+				MaterialAdapterInfo_t info;
+				materials->GetDisplayAdapterInfo( materials->GetCurrentAdapter(), info );
+				V_strncpy( s_szGpu, info.m_pDriverName[0] ? info.m_pDriverName : "Apple GPU", sizeof( s_szGpu ) );
+			}
+			int bx = 14, by = 14, bw = 340, bh = fh * 3 + 16;
+			vgui::surface()->DrawSetColor( 14, 16, 20, 195 );
+			vgui::surface()->DrawFilledRect( bx, by, bx + bw, by + bh );
+			vgui::surface()->DrawSetColor( 0, 175, 255, 255 );
+			vgui::surface()->DrawFilledRect( bx, by, bx + 4, by + bh );
+			g_pMatSystemSurface->DrawColoredText( hudFont, bx + 14, by + 8, ucColor[0], ucColor[1], ucColor[2], 255, "FPS: %d  (%.1f ms)", nFps, flMs );
+			g_pMatSystemSurface->DrawColoredText( hudFont, bx + 14, by + 8 + fh, 210, 220, 235, 255, "API: OpenGL (ToGL)" );
+			g_pMatSystemSurface->DrawColoredText( hudFont, bx + 14, by + 8 + fh * 2, 170, 185, 205, 255, "GPU: %s", s_szGpu );
+		}
+		return;
+	}
+	else if ( nFPSMode == 3 )
 	{
 		float flServerTime = engine->GetServerSimulationFrameTime();
 		if ( flServerTime != 0.0f )
