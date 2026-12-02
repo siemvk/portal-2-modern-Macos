@@ -35,6 +35,7 @@ public:
 
 	void SetDefaults();
 	void DiscardChangesAndClose();
+	void ApplyChanges();
 	void AcceptPowerSavingsWarningCallback( void );
 
 protected:
@@ -50,7 +51,6 @@ private:
 	void	SetupState( bool bRecommendedSettings );
 	void	UpdateFooter();
 	void	PrepareResolutionList();
-	void	ApplyChanges();
 	void	GetResolutionName( vmode_t *pMode, char *pOutBuffer, int nOutBufferSize, bool &bIsNative );
 	void	ShowPowerSavingsWarning();
 	void	SetPowerSavingsState();
