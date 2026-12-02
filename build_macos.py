@@ -716,14 +716,6 @@ TARGETS = {
         "sys_libs": ["pthread", "iconv"],
         "frameworks": ["CoreFoundation", "Carbon", "AppKit"],
     },
-    "vstdlib": {
-        "type": "dylib",
-        "vpc": "vstdlib/vstdlib.vpc",
-        "output": BIN_DIR / "libvstdlib.dylib",
-        "defines": ["VSTDLIB_DLL_EXPORT"],
-        "libs": ["tier0", "tier1", "interfaces"],
-        "sys_libs": ["pthread", "iconv"],
-    },
     "tier1": {
         "type": "static",
         "vpc": "tier1/tier1.vpc",
@@ -734,6 +726,14 @@ TARGETS = {
         "type": "static",
         "vpc": "interfaces/interfaces.vpc",
         "output": LIB_DIR / "libinterfaces.a",
+    },
+    "vstdlib": {
+        "type": "dylib",
+        "vpc": "vstdlib/vstdlib.vpc",
+        "output": BIN_DIR / "libvstdlib.dylib",
+        "defines": ["VSTDLIB_DLL_EXPORT"],
+        "libs": ["tier0", "tier1", "interfaces"],
+        "sys_libs": ["pthread", "iconv"],
     },
     "tier2": {
         "type": "static",
