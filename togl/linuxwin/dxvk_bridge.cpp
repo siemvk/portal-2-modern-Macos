@@ -292,6 +292,10 @@ int32_t DxvkBridge_GetAdapterIdentifier( void *pD3D9, uint32_t adapter, uint32_t
 }
 
 int32_t DxvkBridge_CheckDeviceFormat( void *pD3D9, uint32_t adapter, uint32_t devType, uint32_t adapterFmt, uint32_t usage, uint32_t rtype, uint32_t checkFmt ) {
+	// Reject NVIDIA NULL format (0x4c4c554e) on MoltenVK/Apple Silicon:
+	// depth-only render passes with rt0=NULL + D16_UNORM fault Apple M1 GPU (0x10d).
+	if ( checkFmt == 0x4c4c554e )
+		return D3DERR_NOTAVAILABLE;
 	return static_cast<::IDirect3D9 *>( pD3D9 )->CheckDeviceFormat(
 		adapter, static_cast<D3DDEVTYPE>( devType ), ToglFmtToVk( adapterFmt ),
 		SanitizeUsage( usage ), static_cast<D3DRESOURCETYPE>( rtype ), ToglFmtToVk( checkFmt ) );

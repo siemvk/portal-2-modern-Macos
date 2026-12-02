@@ -22,7 +22,8 @@ fi
 echo "DXVK HUD enabled (DXVK_HUD=fps,devinfo,api)"
 DYLD_FALLBACK_LIBRARY_PATH="/opt/homebrew/lib:${DYLD_FALLBACK_LIBRARY_PATH:-}" \
 VK_ICD_FILENAMES="/opt/homebrew/etc/vulkan/icd.d/MoltenVK_icd.json" \
-DXVK_LOG_LEVEL=info DXVK_LOG_PATH=none DXVK_HUD=fps,devinfo,api \
+MVK_CONFIG_USE_MTLHEAP=0 \
+DXVK_LOG_LEVEL=warn DXVK_LOG_PATH=none DXVK_HUD=fps,devinfo,api \
 PORTAL2_NO_ALERTS=1 ./portal2_osx \
   -game portal2 \
   -vulkan \

@@ -686,7 +686,7 @@ bool CSDLMgr::CreateHiddenGameWindow( const char *pTitle, bool bWindowed, int wi
 				SDL_Vulkan_LoadLibrary( "/usr/local/lib/libvulkan.1.dylib" );
 		}
 	}
-	flags |= m_bVulkan ? SDL_WINDOW_VULKAN : SDL_WINDOW_OPENGL;
+	flags |= m_bVulkan ? ( SDL_WINDOW_VULKAN | SDL_WINDOW_ALLOW_HIGHDPI ) : SDL_WINDOW_OPENGL;
 #endif
 	m_Window = SDL_CreateWindow( pTitle, x, y, width, height,  flags );
 

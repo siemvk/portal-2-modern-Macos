@@ -2017,7 +2017,9 @@ HRESULT IDirect3D9::CreateDevice(UINT Adapter,D3DDEVTYPE DeviceType,VD3DHWND hFo
 		if ( DxvkBridge_GetDepthStencilSurface( vkDev, &vkDS ) == S_OK && vkDS )
 			dev->m_pDefaultDepthStencilSurface = WrapVkSurface( dev, vkDS );
 		dev->m_pRenderTargets[0] = dev->m_pDefaultColorSurface;
+		if ( dev->m_pRenderTargets[0] ) dev->m_pRenderTargets[0]->AddRef();
 		dev->m_pDepthStencil = dev->m_pDefaultDepthStencilSurface;
+		if ( dev->m_pDepthStencil ) dev->m_pDepthStencil->AddRef();
 		g_pD3D_Device = dev;
 		g_bNullD3DDevice = false;
 		*ppReturnedDeviceInterface = dev;
@@ -2925,10 +2927,13 @@ HRESULT IDirect3DDevice9::Reset(D3DPRESENT_PARAMETERS* pPresentationParameters)
 {
 	if ( m_pVk )
 	{
+		for ( int i = 0; i < 4; ++i )
+		{
+			if ( m_pRenderTargets[i] ) { m_pRenderTargets[i]->Release(); m_pRenderTargets[i] = NULL; }
+		}
+		if ( m_pDepthStencil ) { m_pDepthStencil->Release(); m_pDepthStencil = NULL; }
 		if ( m_pDefaultColorSurface ) { m_pDefaultColorSurface->Release(); m_pDefaultColorSurface = NULL; }
 		if ( m_pDefaultDepthStencilSurface ) { m_pDefaultDepthStencilSurface->Release(); m_pDefaultDepthStencilSurface = NULL; }
-		memset( m_pRenderTargets, 0, sizeof( m_pRenderTargets ) );
-		m_pDepthStencil = NULL;
 		DxvkPresentParams vkPP = {};
 		ToglToVkPP( *pPresentationParameters, vkPP );
 		if ( !vkPP.hDeviceWindow && g_pLauncherMgr )
@@ -2945,7 +2950,9 @@ HRESULT IDirect3DDevice9::Reset(D3DPRESENT_PARAMETERS* pPresentationParameters)
 			if ( DxvkBridge_GetDepthStencilSurface( m_pVk, &vkDS ) == S_OK && vkDS )
 				m_pDefaultDepthStencilSurface = WrapVkSurface( this, vkDS );
 			m_pRenderTargets[0] = m_pDefaultColorSurface;
+			if ( m_pRenderTargets[0] ) m_pRenderTargets[0]->AddRef();
 			m_pDepthStencil = m_pDefaultDepthStencilSurface;
+			if ( m_pDepthStencil ) m_pDepthStencil->AddRef();
 		}
 		return hr;
 	}
@@ -3712,6 +3719,10 @@ HRESULT IDirect3DDevice9::SetRenderTarget(DWORD RenderTargetIndex,IDirect3DSurfa
 {
 	if ( m_pVk )
 	{
+		if ( RenderTargetIndex >= 4 )
+			return D3DERR_INVALIDCALL;
+		if ( pRenderTarget ) pRenderTarget->AddRef();
+		if ( m_pRenderTargets[RenderTargetIndex] ) m_pRenderTargets[RenderTargetIndex]->Release();
 		m_pRenderTargets[RenderTargetIndex] = pRenderTarget;
 		return DxvkBridge_SetRenderTarget( m_pVk, RenderTargetIndex, pRenderTarget ? pRenderTarget->m_pVk : NULL );
 	}
@@ -3810,6 +3821,11 @@ HRESULT IDirect3DDevice9::GetRenderTarget(DWORD RenderTargetIndex,IDirect3DSurfa
 {
 	if ( m_pVk )
 	{
+		if ( !ppRenderTarget )
+			return D3DERR_INVALIDCALL;
+		*ppRenderTarget = NULL;
+		if ( RenderTargetIndex >= 4 )
+			return D3DERR_INVALIDCALL;
 		if ( m_pRenderTargets[RenderTargetIndex] )
 		{
 			*ppRenderTarget = m_pRenderTargets[RenderTargetIndex];
@@ -3963,6 +3979,8 @@ HRESULT IDirect3DDevice9::SetDepthStencilSurface( IDirect3DSurface9* pNewZStenci
 {
 	if ( m_pVk )
 	{
+		if ( pNewZStencil ) pNewZStencil->AddRef();
+		if ( m_pDepthStencil ) m_pDepthStencil->Release();
 		m_pDepthStencil = pNewZStencil;
 		return DxvkBridge_SetDepthStencilSurface( m_pVk, pNewZStencil ? pNewZStencil->m_pVk : NULL );
 	}
@@ -4901,7 +4919,15 @@ HRESULT IDirect3DDevice9::LinkShaderPair( IDirect3DVertexShader9* vs, IDirect3DP
 // 
 HRESULT IDirect3DDevice9::QueryShaderPair( int index, GLMShaderPairInfo *infoOut )
 {
-	if ( m_pVk ) return E_FAIL;
+	if ( m_pVk )
+	{
+		if ( infoOut )
+		{
+			memset( infoOut, 0, sizeof( *infoOut ) );
+			infoOut->m_status = -1;
+		}
+		return S_OK;
+	}
 	GL_BATCH_PERF_CALL_TIMER;
 	// these are really GLSL "shaders" not "programs" ...
 
