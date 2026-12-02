@@ -1136,6 +1136,160 @@ def ensure_vphysics_jolt_patched():
         print(f"  [WARN] {patch_file.relative_to(ROOT)} does not apply cleanly (local edits in thirdparty/vphysics-jolt?)")
 
 
+DEFAULT_GAMEINFO = """"GameInfo"
+{
+\tgame \t\t"PORTAL 2"
+\ttitle \t\t"PORTAL 2"
+\tGameData\t"portal2.fgd"
+\tgamelogo \t1
+
+\tSupportsDX8     0
+\tSupportsXbox360 1
+
+\tFileSystem
+\t{
+\t\tSteamAppId\t\t\t\t620
+\t\tToolsAppId\t\t\t\t211
+
+\t\tSearchPaths
+\t\t{
+\t\t\tGame\t\t\t\t|gameinfo_path|.
+\t\t\tGame\t\t\t\tupdate
+\t\t\tGame\t\t\t\tportal2_dlc2
+\t\t\tGame\t\t\t\tportal2_dlc1
+\t\t}
+\t}
+}
+"""
+
+APP_LAUNCHER_SH = """#!/usr/bin/env bash
+set -euo pipefail
+
+BUNDLE_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+BUNDLE_GAME="$BUNDLE_DIR/Resources/game"
+DATA_DIR="$HOME/Library/Application Support/Portal 2"
+RUN_DIR="$DATA_DIR/game"
+STEAM_DIR="${PORTAL2_STEAM_DIR:-$HOME/Library/Application Support/Steam/steamapps/common/Portal 2}"
+
+if [ ! -d "$STEAM_DIR/portal2" ]; then
+  osascript -e "display alert \\"Portal 2 assets not found\\" message \\"Install Portal 2 via Steam (expected at: $STEAM_DIR) or set PORTAL2_STEAM_DIR.\\"" >/dev/null 2>&1 || true
+  exit 1
+fi
+
+mkdir -p "$DATA_DIR/SAVE" "$RUN_DIR/portal2/cfg"
+
+# Always point runtime binaries & metadata to this .app bundle
+ln -sfn "$BUNDLE_GAME/bin" "$RUN_DIR/bin"
+ln -sfn "$BUNDLE_GAME/portal2/bin" "$RUN_DIR/portal2/bin"
+ln -sfn "$BUNDLE_GAME/steam_appid.txt" "$RUN_DIR/steam_appid.txt"
+ln -sfn "$BUNDLE_GAME/portal2/gameinfo.txt" "$RUN_DIR/portal2/gameinfo.txt"
+
+# Persistent saves live in ~/Library/Application Support/Portal 2/SAVE
+ln -sfn "$DATA_DIR/SAVE" "$RUN_DIR/portal2/SAVE"
+
+# Symlink retail Steam top-level asset dirs
+for d in platform update portal2_dlc1 portal2_dlc2; do
+  [ -e "$STEAM_DIR/$d" ] && ln -sfn "$STEAM_DIR/$d" "$RUN_DIR/$d"
+done
+
+# Symlink retail Steam portal2/* assets (skip bin, cfg, SAVE, gameinfo.txt)
+for item in "$STEAM_DIR/portal2"/*; do
+  base="$(basename "$item")"
+  case "$base" in
+    bin|cfg|SAVE|gameinfo.txt) continue ;;
+  esac
+  ln -sfn "$item" "$RUN_DIR/portal2/$base"
+done
+
+# Symlink missing retail cfg files without overwriting user's persistent config.cfg / video.txt
+if [ -d "$STEAM_DIR/portal2/cfg" ]; then
+  for item in "$STEAM_DIR/portal2/cfg"/*; do
+    base="$(basename "$item")"
+    [ -e "$RUN_DIR/portal2/cfg/$base" ] || ln -s "$item" "$RUN_DIR/portal2/cfg/$base"
+  done
+fi
+
+cd "$RUN_DIR"
+export PORTAL2_NO_ALERTS=1
+exec "$BUNDLE_GAME/portal2_osx" -game portal2 -novid -glmdisablemtgl "$@" >> "$DATA_DIR/portal2.log" 2>&1
+"""
+
+
+def build_app():
+    exe_src = GAME_DIR / "portal2_osx"
+    if not exe_src.is_file():
+        print("Missing build_macos/game/portal2_osx. Build first with: python3 build_macos.py all app")
+        return False
+
+    app_dir = BUILD_DIR / "Portal 2.app"
+    contents = app_dir / "Contents"
+    macos_dir = contents / "MacOS"
+    res_dir = contents / "Resources"
+    bundle_game = res_dir / "game"
+
+    print(f"\n=== Packaging macOS app: {app_dir} ===")
+    if app_dir.exists():
+        shutil.rmtree(app_dir)
+    (bundle_game / "bin").mkdir(parents=True, exist_ok=True)
+    (bundle_game / "portal2" / "bin").mkdir(parents=True, exist_ok=True)
+    macos_dir.mkdir(parents=True, exist_ok=True)
+
+    shutil.copy2(exe_src, bundle_game / "portal2_osx")
+    for src_dir, dst_dir in [(BIN_DIR, bundle_game / "bin"), (PORTAL2_BIN_DIR, bundle_game / "portal2" / "bin")]:
+        for f in src_dir.glob("*.dylib"):
+            shutil.copy2(f, dst_dir / f.name)
+
+    (bundle_game / "steam_appid.txt").write_text("620\n")
+    gameinfo_src = GAME_DIR / "portal2" / "gameinfo.txt"
+    if gameinfo_src.is_file():
+        shutil.copy2(gameinfo_src, bundle_game / "portal2" / "gameinfo.txt")
+    else:
+        (bundle_game / "portal2" / "gameinfo.txt").write_text(DEFAULT_GAMEINFO)
+
+    icon_plist = ""
+    for candidate in [
+        Path.home() / "Library/Application Support/Steam/steamapps/common/Portal 2/portal2/resource/portal2.icns",
+        Path.home() / "Library/Application Support/Steam/steamapps/common/Portal 2/Portal 2.icns",
+    ]:
+        if candidate.is_file():
+            shutil.copy2(candidate, res_dir / "Portal 2.icns")
+            icon_plist = "\t<key>CFBundleIconFile</key>\n\t<string>Portal 2</string>\n"
+            break
+
+    (contents / "Info.plist").write_text(f"""<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+\t<key>CFBundleName</key>
+\t<string>Portal 2</string>
+\t<key>CFBundleDisplayName</key>
+\t<string>Portal 2</string>
+\t<key>CFBundleIdentifier</key>
+\t<string>com.valvesoftware.portal2.arm64</string>
+\t<key>CFBundleVersion</key>
+\t<string>1.0</string>
+\t<key>CFBundleShortVersionString</key>
+\t<string>1.0</string>
+\t<key>CFBundlePackageType</key>
+\t<string>APPL</string>
+\t<key>CFBundleExecutable</key>
+\t<string>Portal 2</string>
+{icon_plist}\t<key>LSMinimumSystemVersion</key>
+\t<string>12.0</string>
+\t<key>NSHighResolutionCapable</key>
+\t<true/>
+</dict>
+</plist>
+""")
+
+    launcher = macos_dir / "Portal 2"
+    launcher.write_text(APP_LAUNCHER_SH)
+    launcher.chmod(0o755)
+    print(f"  [OK] Packaged -> {app_dir}")
+    print("  Saves persist in: ~/Library/Application Support/Portal 2/SAVE")
+    return True
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("targets", nargs="*", default=["tier0"])
@@ -1153,7 +1307,9 @@ def main():
     BIN_DIR.mkdir(parents=True, exist_ok=True)
     PORTAL2_BIN_DIR.mkdir(parents=True, exist_ok=True)
 
-    target_list = list(TARGETS.keys()) if "all" in args.targets else args.targets
+    build_app_bundle = "app" in args.targets
+    raw_targets = [t for t in args.targets if t != "app"]
+    target_list = list(TARGETS.keys()) if "all" in raw_targets else raw_targets
     if any(t in ("vphysics", "joltphysics") for t in target_list):
         ensure_vphysics_jolt_patched()
     for t in target_list:
@@ -1162,6 +1318,8 @@ def main():
             sys.exit(1)
         if not build_target(t, TARGETS[t], args.jobs, args.force):
             sys.exit(1)
+    if build_app_bundle and not build_app():
+        sys.exit(1)
 
 
 if __name__ == "__main__":
