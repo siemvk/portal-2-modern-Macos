@@ -49,6 +49,7 @@ public:
 	void AcceptWarningCallback( void );
 	void SetDefaults();
 	void DiscardChangesAndClose();
+	void ApplyChanges();
 
 protected:
 	virtual void	Activate();
@@ -64,7 +65,6 @@ private:
 	void	SetupState( bool bRecommendedSettings );
 	void	ProcessAAList();
 	int		FindMSAAMode( int nAASamples, int nAAQuality );
-	void	ApplyChanges();
 	void	ShowWarning( VideoWarning_e videoWarning );
 	void	SetPagedPoolState();
 	void	SetAntiAliasingState();

@@ -36,6 +36,16 @@ using namespace BaseModUI;
 
 int GetScreenAspectMode( int width, int height );
 
+#if defined( OSX )
+void ShowRestartConfirm( vgui::Panel *pParent, void (*pfnOnRestart)() );
+static void VideoApplyAndRestartCallback()
+{
+	Video *pSelf = static_cast< Video* >( CBaseModPanel::GetSingleton().GetWindow( WT_VIDEO ) );
+	if ( pSelf )
+		pSelf->ApplyChanges();
+}
+#endif
+
 Video::Video( Panel *parent, const char *panelName ):
 BaseClass( parent, panelName ),
 m_autodelete_pResourceLoadConditions( (KeyValues*) NULL )
@@ -312,6 +322,13 @@ void Video::OnKeyCodePressed(KeyCode code)
 	case STEAMCONTROLLER_A:
 		if ( m_bDirtyValues || ( m_sldBrightness && m_sldBrightness->IsDirty() ) )
 		{
+#if defined( OSX )
+			if ( m_bDirtyValues )
+			{
+				ShowRestartConfirm( this, &VideoApplyAndRestartCallback );
+				break;
+			}
+#endif
 			// apply changes and close
 			ApplyChanges();
 			BaseClass::OnKeyCodePressed( ButtonCodeToJoystickButtonCode( KEY_XBUTTON_B, CBaseModPanel::GetSingleton().GetLastActiveUserId() ) );
@@ -767,25 +784,11 @@ void Video::PrepareResolutionList()
 	m_iResolutionHeight = m_nResolutionModes[ selectedItemID ].m_nHeight;
 }
 
-#if defined( OSX )
-static void DoSettingsRestartCallback()
-{
-	CommandLine()->RemoveParm( "+map" );
-	CommandLine()->RemoveParm( "+load" );
-	if ( engine->IsInGame() && !GameUI().IsInBackgroundLevel() )
-	{
-		engine->ClientCmd_Unrestricted( "save _settings_restart\n" );
-		CommandLine()->AppendParm( "+load", "_settings_restart" );
-	}
-	engine->ClientCmd_Unrestricted( "_restart\n" );
-}
-#endif
-
-void TriggerSettingsRestart()
+void ShowRestartConfirm( vgui::Panel *pParent, void (*pfnOnRestart)() )
 {
 #if defined( OSX )
 	GenericConfirmation *pConfirmation =
-		static_cast< GenericConfirmation* >( CBaseModPanel::GetSingleton().OpenWindow( WT_GENERICCONFIRMATION, NULL, true ) );
+		static_cast< GenericConfirmation* >( CBaseModPanel::GetSingleton().OpenWindow( WT_GENERICCONFIRMATION, pParent, true ) );
 	if ( pConfirmation )
 	{
 		const bool bInGame = engine->IsInGame() && !GameUI().IsInBackgroundLevel();
@@ -796,15 +799,29 @@ void TriggerSettingsRestart()
 			: "Portal 2 needs to restart to apply your video settings.";
 		data.bOkButtonEnabled = true;
 		data.pOkButtonText = "RESTART";
-		data.pfnOkCallback = &DoSettingsRestartCallback;
+		data.pfnOkCallback = pfnOnRestart;
 		data.bCancelButtonEnabled = true;
-		data.pCancelButtonText = "LATER";
+		data.pCancelButtonText = "CANCEL";
 		pConfirmation->SetUsageData( data );
 	}
-	else
+	else if ( pfnOnRestart )
 	{
-		DoSettingsRestartCallback();
+		pfnOnRestart();
 	}
+#endif
+}
+
+void TriggerSettingsRestart()
+{
+#if defined( OSX )
+	CommandLine()->RemoveParm( "+map" );
+	CommandLine()->RemoveParm( "+load" );
+	if ( engine->IsInGame() && !GameUI().IsInBackgroundLevel() )
+	{
+		engine->ClientCmd_Unrestricted( "save _settings_restart\n" );
+		CommandLine()->AppendParm( "+load", "_settings_restart" );
+	}
+	engine->ClientCmd_Unrestricted( "_restart\n" );
 #endif
 }
 

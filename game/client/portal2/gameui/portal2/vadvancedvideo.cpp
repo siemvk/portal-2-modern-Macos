@@ -33,6 +33,16 @@ using namespace BaseModUI;
 
 extern int GetScreenAspectMode( int width, int height );
 extern void TriggerSettingsRestart();
+extern void ShowRestartConfirm( vgui::Panel *pParent, void (*pfnOnRestart)() );
+
+#if defined( OSX )
+static void AdvancedVideoApplyAndRestartCallback()
+{
+	CAdvancedVideo *pSelf = static_cast< CAdvancedVideo* >( CBaseModPanel::GetSingleton().GetWindow( WT_ADVANCEDVIDEO ) );
+	if ( pSelf )
+		pSelf->ApplyChanges();
+}
+#endif
 
 CAdvancedVideo::CAdvancedVideo(Panel *parent, const char *panelName):
 BaseClass(parent, panelName)
@@ -634,6 +644,10 @@ void CAdvancedVideo::OnKeyCodePressed(KeyCode code)
 	case STEAMCONTROLLER_A:
 		if ( m_bDirtyValues )
 		{
+#if defined( OSX )
+			ShowRestartConfirm( this, &AdvancedVideoApplyAndRestartCallback );
+			break;
+#endif
 			// apply changes and close
 			ApplyChanges();
 			BaseClass::OnKeyCodePressed( ButtonCodeToJoystickButtonCode( KEY_XBUTTON_B, CBaseModPanel::GetSingleton().GetLastActiveUserId() ) );
