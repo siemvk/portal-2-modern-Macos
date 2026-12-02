@@ -78,6 +78,9 @@ private:
 	bool	m_bWindowed;
 	bool	m_bNoBorder;
 	int		m_nPowerSavingsMode;
+#if defined( OSX )
+	int		m_iFpsOverlay; // 0 = off, 1 = in-game, 2 = native HUD
+#endif
 
 	int		m_iCurrentResolutionWidth;
 	int		m_iCurrentResolutionHeight;
