@@ -3,8 +3,19 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")" && pwd)"
 GAME_DIR="$ROOT_DIR/build_macos/game"
-MAP="${1:-sp_a1_intro5}"
-MSAA="${2:-0}"
+MAP="sp_a1_intro5"
+MSAA="0"
+PRECOMPILE="${DXVK_PRECOMPILE_SCREEN:-0}"
+POS_ARGS=()
+for arg in "$@"; do
+  case "$arg" in
+    --precompile) PRECOMPILE="1" ;;
+    --no-precompile) PRECOMPILE="0" ;;
+    *) POS_ARGS+=("$arg") ;;
+  esac
+done
+if [ "${#POS_ARGS[@]}" -ge 1 ]; then MAP="${POS_ARGS[0]}"; fi
+if [ "${#POS_ARGS[@]}" -ge 2 ]; then MSAA="${POS_ARGS[1]}"; fi
 
 pkill -9 portal2_osx 2>/dev/null || true
 sleep 0.5
@@ -19,11 +30,13 @@ else
   EXTRA_ARGS=("${COMMON_ARGS[@]}" +map "$MAP")
   echo "Starting Portal 2 VULKAN (DXVK-native -> MoltenVK -> Metal) on map: $MAP (MSAA: ${MSAA}x)"
 fi
-echo "DXVK HUD enabled (DXVK_HUD=fps,devinfo,api)"
+echo "DXVK HUD enabled (DXVK_HUD=fps,devinfo,api,compiler) | Precompile screen: $PRECOMPILE"
 DYLD_FALLBACK_LIBRARY_PATH="/opt/homebrew/lib:${DYLD_FALLBACK_LIBRARY_PATH:-}" \
 VK_ICD_FILENAMES="/opt/homebrew/etc/vulkan/icd.d/MoltenVK_icd.json" \
 MVK_CONFIG_USE_MTLHEAP=0 \
-DXVK_LOG_LEVEL=warn DXVK_LOG_PATH=none DXVK_HUD=fps,devinfo,api \
+MVK_CONFIG_SHOULD_MAXIMIZE_CONCURRENT_COMPILATION=1 \
+DXVK_PRECOMPILE_SCREEN="$PRECOMPILE" \
+DXVK_LOG_LEVEL=warn DXVK_LOG_PATH=none DXVK_HUD=fps,devinfo,api,compiler \
 PORTAL2_NO_ALERTS=1 ./portal2_osx \
   -game portal2 \
   -vulkan \

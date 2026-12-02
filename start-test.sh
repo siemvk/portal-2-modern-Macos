@@ -84,6 +84,7 @@ echo "Full logs: build_macos/p2run.log & build_macos/game/portal2/console.log"
 PORTAL2_NO_ALERTS=1 ./portal2_osx \
   -game portal2 \
   "${VIDEO_ARGS[@]}" \
+  -vulkan \
   -novid -condebug -glmdisablemtgl \
   "${EXTRA_ARGS[@]}" > "$ROOT_DIR/build_macos/p2run.log" 2>&1
 EXIT_CODE=$?
