@@ -360,7 +360,7 @@ void ActivateCurrentCursor( InputContextHandle_t hContext )
 	{
 #if defined( WIN32 ) && !defined( USE_SDL )
 		g_pInputStackSystem->SetCursorIcon( hContext, s_hCurrentCursor );
-#elif defined( OSX )
+#elif defined( OSX ) && !defined( USE_SDL )
 		if ( !CGCursorIsVisible() && !CommandLine()->FindParm("-keepmousehooked") )
 		{
 			CGDisplayShowCursor(kCGDirectMainDisplay);
@@ -381,7 +381,7 @@ void ActivateCurrentCursor( InputContextHandle_t hContext )
 	{
 #if defined( WIN32 ) && !defined( USE_SDL )
 		g_pInputStackSystem->SetCursorIcon( hContext, INPUT_CURSOR_HANDLE_INVALID );
-#elif defined( OSX )
+#elif defined( OSX ) && !defined( USE_SDL )
 		if ( CGCursorIsVisible() && !CommandLine()->FindParm("-keepmousehooked") )
 		{
 			CGDisplayHideCursor(kCGDirectMainDisplay);
