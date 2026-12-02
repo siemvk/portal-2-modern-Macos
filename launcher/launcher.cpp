@@ -14,6 +14,8 @@
 #endif
 #elif defined ( OSX ) 
 #include <Carbon/Carbon.h>
+#include <mach-o/dyld.h>
+#include <unistd.h>
 #elif defined ( LINUX )
 #define O_EXLOCK 0
 #include <sys/types.h>
@@ -1786,7 +1788,30 @@ extern "C" DLL_EXPORT int LauncherMain( int argc, char **argv )
 			CommandLine()->RemoveParm( "-fullscreen" );
 			CommandLine()->RemoveParm( "-autoconfig" );
 			CommandLine()->RemoveParm( "+mat_hdr_level" );
+			CommandLine()->RemoveParm( "+mat_vsync" );
+			CommandLine()->RemoveParm( "-mat_antialias" );
+			CommandLine()->RemoveParm( "+mat_antialias" );
 		}
+
+#if defined( OSX )
+		if ( bRestart )
+		{
+			char exePath[PATH_MAX];
+			uint32_t exeSize = sizeof( exePath );
+			if ( _NSGetExecutablePath( exePath, &exeSize ) == 0 )
+			{
+				int nParms = CommandLine()->ParmCount();
+				CUtlVector<char *> argv;
+				argv.AddToTail( exePath );
+				for ( int i = 1; i < nParms; ++i )
+				{
+					argv.AddToTail( const_cast<char *>( CommandLine()->GetParm( i ) ) );
+				}
+				argv.AddToTail( NULL );
+				execv( exePath, argv.Base() );
+			}
+		}
+#endif
 	}
 
 #ifdef WIN32

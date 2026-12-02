@@ -16,6 +16,8 @@
 #include "modes.h"
 #include "videocfg/videocfg.h"
 #include "vgenericconfirmation.h"
+#include "tier0/icommandline.h"
+#include "gameui_interface.h"
 
 #include "materialsystem/materialsystem_config.h"
 
@@ -803,11 +805,44 @@ void Video::PrepareResolutionList()
 	m_iResolutionHeight = m_nResolutionModes[ selectedItemID ].m_nHeight;
 }
 
+void TriggerSettingsRestart()
+{
+#if defined( OSX )
+	CommandLine()->RemoveParm( "+map" );
+	CommandLine()->RemoveParm( "+load" );
+	if ( engine->IsInGame() && !GameUI().IsInBackgroundLevel() )
+	{
+		engine->ClientCmd_Unrestricted( "save _settings_restart\n" );
+		CommandLine()->AppendParm( "+load", "_settings_restart" );
+	}
+	engine->ClientCmd_Unrestricted( "_restart\n" );
+#endif
+}
+
 void Video::ApplyChanges()
 {
 	if ( m_bDirtyValues || 
 		( m_sldBrightness && m_sldBrightness->IsDirty() ) )
 	{
+#if defined( OSX )
+		{
+			CGameUIConVarRef mat_powersavingsmode( "mat_powersavingsmode" );
+			mat_powersavingsmode.SetValue( m_nPowerSavingsMode );
+			if ( m_bDirtyValues )
+			{
+				int nAspectRatioMode = GetScreenAspectMode( m_iResolutionWidth, m_iResolutionHeight );
+				UpdateCurrentVideoConfig( m_iResolutionWidth, m_iResolutionHeight, nAspectRatioMode, !m_bWindowed, m_bNoBorder );
+				engine->ClientCmd_Unrestricted( VarArgs( "host_writeconfig_ss %d\n", XBX_GetPrimaryUserId() ) );
+				TriggerSettingsRestart();
+			}
+			else
+			{
+				engine->ClientCmd_Unrestricted( VarArgs( "host_writeconfig_ss %d\n", XBX_GetPrimaryUserId() ) );
+			}
+			m_bDirtyValues = false;
+			return;
+		}
+#endif
 		// Make sure there is a genuine state change required
 		const MaterialSystem_Config_t &config = materials->GetCurrentConfigForVideoCard();
 		if ( config.m_VideoMode.m_Width != m_iResolutionWidth || 

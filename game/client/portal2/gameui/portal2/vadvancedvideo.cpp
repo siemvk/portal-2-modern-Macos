@@ -31,6 +31,9 @@ using namespace BaseModUI;
 
 #define VIDEO_ANTIALIAS_COMMAND_PREFIX "_antialias"
 
+extern int GetScreenAspectMode( int width, int height );
+extern void TriggerSettingsRestart();
+
 CAdvancedVideo::CAdvancedVideo(Panel *parent, const char *panelName):
 BaseClass(parent, panelName)
 {
@@ -1088,8 +1091,16 @@ void CAdvancedVideo::ApplyChanges()
 	gpu_level.SetValue( m_iGPUDetail );
 
 	// apply changes
+#if defined( OSX )
+	const MaterialSystem_Config_t &config = materials->GetCurrentConfigForVideoCard();
+	int nAspectRatioMode = GetScreenAspectMode( config.m_VideoMode.m_Width, config.m_VideoMode.m_Height );
+	UpdateCurrentVideoConfig( config.m_VideoMode.m_Width, config.m_VideoMode.m_Height, nAspectRatioMode, !config.Windowed(), config.NoWindowBorder() );
+	engine->ClientCmd_Unrestricted( VarArgs( "host_writeconfig_ss %d\n", XBX_GetPrimaryUserId() ) );
+	TriggerSettingsRestart();
+#else
 	engine->ClientCmd_Unrestricted( "mat_savechanges\n" );
 	engine->ClientCmd_Unrestricted( VarArgs( "host_writeconfig_ss %d", XBX_GetPrimaryUserId() ) );
+#endif
 
 	m_bDirtyValues = false;
 }
