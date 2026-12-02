@@ -966,8 +966,14 @@ void CSDLMgr::OnFrameRendered()
 		m_bSetMouseCursorCalled = false;
 	}
 
+#if defined( OSX )
+	// Always use SDL relative mouse mode when cursor is hidden on macOS:
+	// avoids per-frame SDL_WarpMouseInWindow SkyLight IPC stalls and gives unlimited 360 turning.
+	m_bRawInput = !m_bCursorVisible;
+#else
 	ConVarRef rawinput( "m_rawinput" );
 	m_bRawInput = !m_bCursorVisible && rawinput.IsValid() && rawinput.GetBool();
+#endif
 
 	if ( !m_bForbidMouseGrab && !m_bMouseGrabDisabled )
 	{
@@ -1527,7 +1533,7 @@ void CSDLMgr::PumpWindowsMessageLoop()
 	// nWarpDelta is ideally 200, but will be less for a small
 	// window size.
 	const int nWarpDelta = nWindowHeight > 600 ? 200 : nWindowHeight/3;
-	if( m_bHasFocus && !m_bCursorVisible )
+	if( !m_bRawInput && m_bHasFocus && !m_bCursorVisible )
 	{
 		// Every frame, check to see if we have focus, are visible, and yet
 		// the mouse is too far from the target spot. We check for this here
