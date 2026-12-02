@@ -16,6 +16,7 @@
 #include "modes.h"
 #include "videocfg/videocfg.h"
 #include "vgenericconfirmation.h"
+#include "tier0/icommandline.h"
 
 #include "materialsystem/materialsystem_config.h"
 
@@ -85,6 +86,9 @@ BaseClass(parent, panelName)
 	m_iGPUDetail = 0;
 	m_iCPUDetail = 0;
 	m_iQueuedMode = -1;
+#if defined( OSX )
+	m_bUseVulkan = false;
+#endif
 
 	SetFooterEnabled( true );
 	UpdateFooter();
@@ -100,7 +104,16 @@ void CAdvancedVideo::ApplySchemeSettings( vgui::IScheme *pScheme )
 
 	m_drpModelDetail = dynamic_cast< BaseModHybridButton* >( FindChildByName( "DrpModelDetail" ) );
 	m_drpPagedPoolMem = dynamic_cast< BaseModHybridButton* >( FindChildByName( "DrpPagedPoolMem" ) );
-#ifdef POSIX
+#if defined( OSX )
+	if ( m_drpPagedPoolMem )
+	{
+		m_drpPagedPoolMem->SetText( "RENDERER" );
+		m_drpPagedPoolMem->ModifySelectionString( "PagedPoolMemLow", "OpenGL" );
+		m_drpPagedPoolMem->ModifySelectionString( "PagedPoolMemHigh", "Vulkan" );
+		m_drpPagedPoolMem->EnableListItem( "#GameUI_Medium", false );
+		m_drpPagedPoolMem->SetVisible( true );
+	}
+#elif defined( POSIX )
 	m_drpPagedPoolMem->SetVisible(false);
 	m_drpPagedPoolMem = NULL;
 #endif
@@ -206,6 +219,18 @@ void CAdvancedVideo::GetCurrentSettings( void )
 
 	CGameUIConVarRef mem_level( "mem_level" );
 	m_iPagedPoolMem = clamp( mem_level.GetInt(), 0, 2);
+#if defined( OSX )
+	m_bUseVulkan = ( CommandLine()->FindParm( "-vulkan" ) != 0 );
+	if ( !m_bUseVulkan && CommandLine()->FindParm( "-opengl" ) == 0 )
+	{
+		if ( FILE *f = fopen( "portal2/cfg/renderer.txt", "r" ) )
+		{
+			char buf[32] = {};
+			m_bUseVulkan = ( fgets( buf, sizeof( buf ), f ) && strncmp( buf, "vulkan", 6 ) == 0 );
+			fclose( f );
+		}
+	}
+#endif
 
 	CGameUIConVarRef mat_antialias( "mat_antialias" );
 	CGameUIConVarRef mat_aaquality( "mat_aaquality" );
@@ -548,7 +573,12 @@ void CAdvancedVideo::SetModelDetailState()
 
 void CAdvancedVideo::SetPagedPoolState()
 {
-#ifndef POSIX
+#if defined( OSX )
+	if ( m_drpPagedPoolMem )
+	{
+		m_drpPagedPoolMem->SetCurrentSelection( m_bUseVulkan ? "Vulkan" : "OpenGL" );
+	}
+#elif !defined( POSIX )
 	if ( m_drpPagedPoolMem )
 	{
 		switch ( m_iPagedPoolMem )
@@ -746,7 +776,18 @@ void CAdvancedVideo::OnCommand(const char *command)
 			m_bDirtyValues = true;
 		}
 	}
-#ifndef POSIX
+#if defined( OSX )
+	else if ( !V_stricmp( command, "PagedPoolMemHigh" ) )
+	{
+		m_bUseVulkan = true;
+		m_bDirtyValues = true;
+	}
+	else if ( !V_stricmp( command, "PagedPoolMemLow" ) )
+	{
+		m_bUseVulkan = false;
+		m_bDirtyValues = true;
+	}
+#elif !defined( POSIX )
 	else if ( !V_stricmp( command, "PagedPoolMemHigh" ) )
 	{
 		if ( !m_bAcceptWarning[VW_PAGEDPOOL] )
@@ -1106,6 +1147,13 @@ void CAdvancedVideo::ApplyChanges()
 
 	// apply changes
 #if defined( OSX )
+	if ( FILE *f = fopen( "portal2/cfg/renderer.txt", "w" ) )
+	{
+		fputs( m_bUseVulkan ? "vulkan\n" : "opengl\n", f );
+		fclose( f );
+	}
+	CommandLine()->RemoveParm( "-vulkan" );
+	CommandLine()->RemoveParm( "-opengl" );
 	const MaterialSystem_Config_t &config = materials->GetCurrentConfigForVideoCard();
 	int nAspectRatioMode = GetScreenAspectMode( config.m_VideoMode.m_Width, config.m_VideoMode.m_Height );
 	UpdateCurrentVideoConfig( config.m_VideoMode.m_Width, config.m_VideoMode.m_Height, nAspectRatioMode, !config.Windowed(), config.NoWindowBorder() );

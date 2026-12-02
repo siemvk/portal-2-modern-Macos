@@ -6,6 +6,7 @@
 
 #include "SDL.h"
 #include "SDL_opengl.h"
+#include "SDL_vulkan.h"
 
 #include "appframework/ilaunchermgr.h"
 #include "inputsystem/buttoncode.h"
@@ -273,6 +274,7 @@ private:
 
 	bool m_bHasFocus;
 	bool m_bFullScreen;
+	bool m_bVulkan;
 	bool m_bForbidMouseGrab;  // temporary setting showing if the mouse should
 	                          // grab if possible.
 	bool m_bMouseGrabDisabled;  // has the user disabled mouse grabbing
@@ -434,19 +436,33 @@ InitReturnVal_t CSDLMgr::Init()
 	// Default to no XVidMode.
 	SDL_SetHint( "SDL_VIDEO_X11_XVIDMODE", "0" );
 
+	m_bVulkan = ( CommandLine()->FindParm( "-vulkan" ) != 0 );
+	if ( !m_bVulkan && CommandLine()->FindParm( "-opengl" ) == 0 )
+	{
+		if ( FILE *f = fopen( "portal2/cfg/renderer.txt", "r" ) )
+		{
+			char buf[32] = {};
+			m_bVulkan = ( fgets( buf, sizeof( buf ), f ) && strncmp( buf, "vulkan", 6 ) == 0 );
+			fclose( f );
+		}
+	}
+
 	if (!SDL_WasInit(SDL_INIT_VIDEO))
 	{
 		if (SDL_Init(SDL_INIT_VIDEO) == -1)
 			Error( "SDL_Init(SDL_INIT_VIDEO) failed: %s", SDL_GetError() );
 
 #if defined( DX_TO_GL_ABSTRACTION )
-		if ( CommandLine()->FindParm( "-gl_debug" ) )
+		if ( !m_bVulkan )
 		{
-			SDL_GL_SetAttribute( SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_DEBUG_FLAG );
-		}
+			if ( CommandLine()->FindParm( "-gl_debug" ) )
+			{
+				SDL_GL_SetAttribute( SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_DEBUG_FLAG );
+			}
 
-		if (SDL_GL_LoadLibrary(NULL) == -1)
-			Error( "SDL_GL_LoadLibrary(NULL) failed: %s", SDL_GetError() );
+			if (SDL_GL_LoadLibrary(NULL) == -1)
+				Error( "SDL_GL_LoadLibrary(NULL) failed: %s", SDL_GetError() );
+		}
 #endif
 	}
 
@@ -575,7 +591,8 @@ void CSDLMgr::Shutdown()
 	m_readFBO = 0;
 
 	DestroyGameWindow();
-	SDL_GL_UnloadLibrary();
+	if ( !m_bVulkan )
+		SDL_GL_UnloadLibrary();
 	SDL_QuitSubSystem(SDL_INIT_VIDEO);
 }
 
@@ -653,10 +670,13 @@ bool CSDLMgr::CreateHiddenGameWindow( const char *pTitle, bool bWindowed, int wi
 
 
 #if defined( DX_TO_GL_ABSTRACTION )
-	// Set up GL context...
-	const int *attrib = m_pixelFormatAttribs;
-	for (int i = 0; i < m_pixelFormatAttribCount; i++, attrib += 2)
-		SDL_GL_SetAttribute((SDL_GLattr) attrib[0], attrib[1]);
+	if ( !m_bVulkan )
+	{
+		// Set up GL context...
+		const int *attrib = m_pixelFormatAttribs;
+		for (int i = 0; i < m_pixelFormatAttribCount; i++, attrib += 2)
+			SDL_GL_SetAttribute((SDL_GLattr) attrib[0], attrib[1]);
+	}
 #endif
 
 	// no window yet? Create one now!
@@ -667,7 +687,15 @@ bool CSDLMgr::CreateHiddenGameWindow( const char *pTitle, bool bWindowed, int wi
 	flags |= SDL_WINDOW_RESIZABLE;
 #endif
 #if defined( DX_TO_GL_ABSTRACTION )
-	flags |= SDL_WINDOW_OPENGL;
+	if ( m_bVulkan )
+	{
+		if ( SDL_Vulkan_LoadLibrary( NULL ) != 0 )
+		{
+			if ( SDL_Vulkan_LoadLibrary( "/opt/homebrew/lib/libvulkan.1.dylib" ) != 0 )
+				SDL_Vulkan_LoadLibrary( "/usr/local/lib/libvulkan.1.dylib" );
+		}
+	}
+	flags |= m_bVulkan ? ( SDL_WINDOW_VULKAN | SDL_WINDOW_ALLOW_HIGHDPI ) : SDL_WINDOW_OPENGL;
 #endif
 	m_Window = SDL_CreateWindow( pTitle, x, y, width, height,  flags );
 
@@ -704,6 +732,12 @@ bool CSDLMgr::CreateHiddenGameWindow( const char *pTitle, bool bWindowed, int wi
 	}
 
 #if defined( DX_TO_GL_ABSTRACTION )
+	if ( m_bVulkan )
+	{
+		m_WindowWidth = width;
+		m_WindowHeight = height;
+		return true;
+	}
 	m_GLContext = SDL_GL_CreateContext(m_Window);
 	if (m_GLContext == NULL)
 		Error( "Failed to create GL context: %s", SDL_GetError() );
@@ -792,12 +826,16 @@ PseudoGLContextPtr CSDLMgr::CreateExtraContext()
 {
 	SDLAPP_FUNC;
 
+	if ( m_bVulkan )
+		return NULL;
 	return (PseudoGLContextPtr) SDL_GL_CreateContext(m_Window);
 }
 
 void CSDLMgr::DeleteContext( PseudoGLContextPtr hContext )
 {
 	SDLAPP_FUNC;
+	if ( m_bVulkan )
+		return;
 	
 	// Don't delete the main one.
 	if ( (SDL_GLContext)hContext != m_GLContext )
@@ -810,6 +848,8 @@ void CSDLMgr::DeleteContext( PseudoGLContextPtr hContext )
 bool CSDLMgr::MakeContextCurrent( PseudoGLContextPtr hContext )
 {
 	SDLAPP_FUNC;
+	if ( m_bVulkan )
+		return true;
 
 	// We only ever have one GL context on Linux at the moment, so don't spam these calls.
 	return SDL_GL_MakeCurrent(m_Window, (SDL_GLContext)hContext ) == 0;
@@ -1014,7 +1054,10 @@ void CSDLMgr::ShowPixels( CShowPixelsParams *params )
 	{
 #ifdef OSX
 		int drawW = 0, drawH = 0;
-		SDL_GL_GetDrawableSize( m_Window, &drawW, &drawH );
+		if ( m_bVulkan )
+			SDL_Vulkan_GetDrawableSize( m_Window, &drawW, &drawH );
+		else
+			SDL_GL_GetDrawableSize( m_Window, &drawW, &drawH );
 		if ( ( drawW != m_WindowWidth || drawH != m_WindowHeight ) && drawW > 0 && drawH > 0 )
 		{
 			m_WindowWidth = drawW;
@@ -1242,7 +1285,8 @@ void CSDLMgr::ShowPixels( CShowPixelsParams *params )
 	CFastTimer tm;
 	tm.Start();
 
-	SDL_GL_SwapWindow( m_Window );
+	if ( !m_bVulkan )
+		SDL_GL_SwapWindow( m_Window );
 
 	m_flPrevGLSwapWindowTime = tm.GetDurationInProgress().GetMillisecondsF();
 
@@ -1342,7 +1386,10 @@ void CSDLMgr::SetWindowFullScreen( bool bFullScreen, int nWidth, int nHeight )
 		// transitions the NSWindow into/out of a Fullscreen Space (prevents black screen).
 		SDL_PumpEvents();
 		int drawW = nWidth, drawH = nHeight;
-		SDL_GL_GetDrawableSize( m_Window, &drawW, &drawH );
+		if ( m_bVulkan )
+			SDL_Vulkan_GetDrawableSize( m_Window, &drawW, &drawH );
+		else
+			SDL_GL_GetDrawableSize( m_Window, &drawW, &drawH );
 		if ( drawW > 0 && drawH > 0 )
 		{
 			m_WindowWidth = drawW;
@@ -1383,8 +1430,11 @@ void CSDLMgr::SizeWindow( int width, int tall )
 	SDL_SetWindowSize(m_Window, width, tall);
 
 #if defined( DX_TO_GL_ABSTRACTION )
-	gGL->glViewport(0, 0, (GLsizei) width, (GLsizei) tall);
-	gGL->glScissor( 0,0, (GLsizei) width, (GLsizei) tall );
+	if ( !m_bVulkan && gGL )
+	{
+		gGL->glViewport(0, 0, (GLsizei) width, (GLsizei) tall);
+		gGL->glScissor( 0,0, (GLsizei) width, (GLsizei) tall );
+	}
 #endif
 }
 
@@ -1964,7 +2014,10 @@ void CSDLMgr::DisplayedSize( uint &width, uint &height )
 	SDLAPP_FUNC;
 
 	int w = 0, h = 0;
-	SDL_GL_GetDrawableSize(m_Window, &w, &h);
+	if ( m_bVulkan )
+		SDL_Vulkan_GetDrawableSize(m_Window, &w, &h);
+	else
+		SDL_GL_GetDrawableSize(m_Window, &w, &h);
 	if ( w <= 0 || h <= 0 )
 	{
 		SDL_GetWindowSize(m_Window, &w, &h);

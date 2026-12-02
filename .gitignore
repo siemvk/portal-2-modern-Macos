@@ -5,3 +5,6 @@ __pycache__/
 *.pyc
 .DS_Store
 thirdparty/vphysics-jolt/
+thirdparty/dxvk/
+thirdparty/dxvk-2.4/
+thirdparty/dxvk-macos/

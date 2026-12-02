@@ -1146,7 +1146,17 @@ bool CGame::CreateGameWindow( void )
 
 	if ( IsOpenGL() )
 	{
-		V_strcat( windowName, " - OpenGL", sizeof( windowName ) );
+		bool bUseVulkan = ( CommandLine()->FindParm( "-vulkan" ) != 0 );
+		if ( !bUseVulkan && CommandLine()->FindParm( "-opengl" ) == 0 )
+		{
+			if ( FILE *f = fopen( "portal2/cfg/renderer.txt", "r" ) )
+			{
+				char buf[32] = {};
+				bUseVulkan = ( fgets( buf, sizeof( buf ), f ) && strncmp( buf, "vulkan", 6 ) == 0 );
+				fclose( f );
+			}
+		}
+		V_strcat( windowName, bUseVulkan ? " - Vulkan" : " - OpenGL", sizeof( windowName ) );
 	}
 
 #if PIX_ENABLE || defined( PIX_INSTRUMENTATION )
