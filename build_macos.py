@@ -1133,7 +1133,11 @@ def ensure_vphysics_jolt_patched():
     patch_file = ROOT / "patches" / "vphysics-jolt.patch"
     if not vjolt_dir.is_dir():
         print(f"Missing {vjolt_dir}. Clone it with:")
-        print("  git clone --recursive https://github.com/misyltoad/VPhysics-Jolt.git thirdparty/vphysics-jolt && git -C thirdparty/vphysics-jolt checkout 4c9016b")
+        print("  git clone --recursive https://github.com/misyltoad/VPhysics-Jolt.git thirdparty/vphysics-jolt && git -C thirdparty/vphysics-jolt checkout 4c9016b && git -C thirdparty/vphysics-jolt submodule update --init --recursive")
+        sys.exit(1)
+    if not any((vjolt_dir / "joltphysics" / "src" / "Jolt").rglob("*.cpp")):
+        print("Missing JoltPhysics submodule in thirdparty/vphysics-jolt/joltphysics. Run:")
+        print("  git -C thirdparty/vphysics-jolt submodule update --init --recursive")
         sys.exit(1)
     if not patch_file.is_file():
         return
