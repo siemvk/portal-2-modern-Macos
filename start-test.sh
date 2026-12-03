@@ -30,9 +30,18 @@ MAPS=(
 )
 
 MAP=""
+PRECOMPILE="${DXVK_PRECOMPILE_SCREEN:-0}"
+POS_ARGS=()
+for arg in "$@"; do
+  case "$arg" in
+    --precompile) PRECOMPILE="1" ;;
+    --no-precompile) PRECOMPILE="0" ;;
+    *) POS_ARGS+=("$arg") ;;
+  esac
+done
 
-if [ $# -ge 1 ]; then
-  MAP="$1"
+if [ "${#POS_ARGS[@]}" -ge 1 ]; then
+  MAP="${POS_ARGS[0]}"
 else
   echo "============================================================"
   echo "  Portal 2 (macOS ARM64) - Select a Level"
@@ -116,6 +125,7 @@ else
 fi
 echo "Full logs: build_macos/p2run.log & build_macos/game/portal2/console.log"
 DYLD_FALLBACK_LIBRARY_PATH="/opt/homebrew/lib:${DYLD_FALLBACK_LIBRARY_PATH:-}" \
+DXVK_PRECOMPILE_SCREEN="$PRECOMPILE" \
 PORTAL2_NO_ALERTS=1 ./portal2_osx \
   -game portal2 \
   -novid -condebug -glmdisablemtgl \
