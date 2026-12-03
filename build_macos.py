@@ -847,8 +847,10 @@ TARGETS = {
     },
     "blobulator": {
         "type": "static",
+        "vpc": "blobulator/blobulator.vpc",
         "output": LIB_DIR / "libblobulator.a",
-        "extra_files": ["build_macos/stubs/blobulator_stub.cpp"],
+        "includes": ["common", "common/blobulator", "blobulator"],
+        "cflags": ["-include", str(ROOT / "public/tier0/platform.h")],
     },
     "dxvk_bridge": {
         "type": "static",
