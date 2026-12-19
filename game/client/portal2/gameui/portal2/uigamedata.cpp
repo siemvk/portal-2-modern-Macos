@@ -1665,6 +1665,7 @@ CEG_NOINLINE void CUIGameData::InitiateOnlineCoopPlay( CBaseModFrame *pCaller, c
 	bool bShouldSetMapName = !V_stricmp( "coop_challenge", szGameMode ) || !V_stricmp( "coop_community", szGameMode );
 	if ( !Q_stricmp( szType, "quickmatch" ) )
 	{
+		return;
 		g_pMatchFramework->CloseSession();
 		CBaseModPanel::GetSingleton().CloseAllWindows();
 
