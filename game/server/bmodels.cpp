@@ -1368,6 +1368,7 @@ private:
 	string_t						m_iFilterName;
 	CHandle<CBaseFilter>			m_hFilter;
 	bool							m_bDisabled;
+	CUtlVector<EHANDLE>				m_IgnoredEntities;
 };
 
 // Global Savedata for base trigger
@@ -1412,11 +1413,35 @@ void CFuncVPhysicsClip::Activate( void )
 	{
 		m_hFilter = dynamic_cast<CBaseFilter *>(gEntList.FindEntityByName( NULL, m_iFilterName ));
 	}
+
+	// Jolt treats static convex hulls as solid volumes and ejects dynamic bodies
+	// that spawn inside them (IVP ignored deep initial penetration).
+	m_IgnoredEntities.RemoveAll();
+	if ( !m_bDisabled )
+	{
+		Vector vecMins, vecMaxs;
+		CollisionProp()->WorldSpaceSurroundingBounds( &vecMins, &vecMaxs );
+		CBaseEntity *pList[128];
+		int nCount = UTIL_EntitiesInBox( pList, ARRAYSIZE( pList ), vecMins, vecMaxs, 0 );
+		for ( int i = 0; i < nCount; i++ )
+		{
+			CBaseEntity *pOther = pList[i];
+			if ( pOther && pOther != this && pOther->VPhysicsGetObject() &&
+				CollisionProp()->IsPointInBounds( pOther->WorldSpaceCenter() ) )
+			{
+				m_IgnoredEntities.AddToTail( pOther );
+			}
+		}
+	}
+
 	BaseClass::Activate();
 }
 
 bool CFuncVPhysicsClip::EntityPassesFilter( CBaseEntity *pOther )
 {
+	if ( m_IgnoredEntities.Find( pOther ) != m_IgnoredEntities.InvalidIndex() )
+		return false;
+
 	CBaseFilter* pFilter = (CBaseFilter*)(m_hFilter.Get());
 
 	if ( pFilter )

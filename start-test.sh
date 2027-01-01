@@ -128,7 +128,7 @@ DYLD_FALLBACK_LIBRARY_PATH="/opt/homebrew/lib:${DYLD_FALLBACK_LIBRARY_PATH:-}" \
 DXVK_PRECOMPILE_SCREEN="$PRECOMPILE" \
 PORTAL2_NO_ALERTS=1 ./portal2_osx \
   -game portal2 \
-  -novid -condebug -glmdisablemtgl \
+  -novid -condebug -glmdisablemtgl +mat_queue_mode 0 \
   "${EXTRA_ARGS[@]}" > "$ROOT_DIR/build_macos/p2run.log" 2>&1
 EXIT_CODE=$?
 echo "Portal 2 exited with code $EXIT_CODE"

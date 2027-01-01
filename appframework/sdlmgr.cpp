@@ -7,6 +7,9 @@
 #include "SDL.h"
 #include "SDL_opengl.h"
 #include "SDL_vulkan.h"
+#if defined( OSX )
+#include <CoreGraphics/CoreGraphics.h>
+#endif
 
 #include "appframework/ilaunchermgr.h"
 #include "inputsystem/buttoncode.h"
@@ -1583,22 +1586,46 @@ void CSDLMgr::PumpWindowsMessageLoop()
 	// nWarpDelta is ideally 200, but will be less for a small
 	// window size.
 	const int nWarpDelta = nWindowHeight > 600 ? 200 : nWindowHeight/3;
-	if( !m_bRawInput && m_bHasFocus && !m_bCursorVisible )
+	if( m_bHasFocus && !m_bCursorVisible )
 	{
-		// Every frame, check to see if we have focus, are visible, and yet
-		// the mouse is too far from the target spot. We check for this here
-		// in addition to mouse motion events to catch cases where the mouse
-		// is outside the window.
-		int nMouseX, nMouseY;
-		SDL_GetMouseState(&nMouseX, &nMouseY);
-	    if( nMouseX < nTargetX - nWarpDelta ||
-		    nMouseX > nTargetX + nWarpDelta ||
-		    nMouseY < nTargetY - nWarpDelta ||
-		    nMouseY > nTargetY + nWarpDelta ) 
+		if ( !m_bRawInput )
 		{
-			SDL_WarpMouseInWindow( m_Window, nTargetX, nTargetY );
-			s_bExpectSyntheticMouseMotion = true;
+			// Every frame, check to see if we have focus, are visible, and yet
+			// the mouse is too far from the target spot. We check for this here
+			// in addition to mouse motion events to catch cases where the mouse
+			// is outside the window.
+			int nMouseX, nMouseY;
+			SDL_GetMouseState(&nMouseX, &nMouseY);
+		    if( nMouseX < nTargetX - nWarpDelta ||
+			    nMouseX > nTargetX + nWarpDelta ||
+			    nMouseY < nTargetY - nWarpDelta ||
+			    nMouseY > nTargetY + nWarpDelta ) 
+			{
+				SDL_WarpMouseInWindow( m_Window, nTargetX, nTargetY );
+				s_bExpectSyntheticMouseMotion = true;
+			}
 		}
+#if defined( OSX )
+		else if ( m_Window && nWindowWidth > 0 && nWindowHeight > 0 )
+		{
+			// Keep synthetic CGEvent mouse movement (e.g. wii-gaming) from walking the OS
+			// cursor outside the window or off-screen while in SDL relative mouse mode.
+			// CGWarpMouseCursorPosition resets the cursor without moving the camera.
+			int nWinX = 0, nWinY = 0;
+			int nGlobalX = 0, nGlobalY = 0;
+			SDL_GetWindowPosition( m_Window, &nWinX, &nWinY );
+			SDL_GetGlobalMouseState( &nGlobalX, &nGlobalY );
+			const int nMarginX = MIN( nWarpDelta, nWindowWidth / 3 );
+			const int nMarginY = MIN( nWarpDelta, nWindowHeight / 3 );
+			if ( nGlobalX < nWinX + nMarginX ||
+			     nGlobalX > nWinX + nWindowWidth - nMarginX ||
+			     nGlobalY < nWinY + nMarginY ||
+			     nGlobalY > nWinY + nWindowHeight - nMarginY )
+			{
+				CGWarpMouseCursorPosition( CGPointMake( nWinX + nTargetX, nWinY + nTargetY ) );
+			}
+		}
+#endif
 	}
 #endif
 

@@ -29,7 +29,9 @@ if not os.path.isdir(SDK_PATH):
         os.environ["DEVELOPER_DIR"] = "/Library/Developer/CommandLineTools"
         SDK_PATH = "/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk"
     else:
-        SDK_PATH = subprocess.check_output(["xcrun", "--show-sdk-path"], text=True).strip()
+        SDK_PATH = subprocess.check_output(
+            ["xcrun", "--show-sdk-path"], text=True
+        ).strip()
 
 CC = "/usr/bin/clang"
 CXX = "/usr/bin/clang++"
@@ -129,13 +131,19 @@ BASE_INCLUDES = [
 ]
 
 COMMON_CFLAGS = [
-    "-arch", "arm64",
-    "-isysroot", SDK_PATH,
+    "-arch",
+    "arm64",
+    "-isysroot",
+    SDK_PATH,
     "-O1",
     "-g",
     "-fPIC",
     "-fvisibility=hidden",
     "-fno-strict-aliasing",
+    # Valve code tests `if ( !this )` (KeyValues::FindKey, ...) and relies on `delete this`
+    # with a NULL this being a no-op, as MSVC does. GCC 6+ and clang assume this != NULL and
+    # delete those checks; this flag keeps them.
+    "-fno-delete-null-pointer-checks",
     "-Wno-deprecated-declarations",
     "-Wno-writable-strings",
     "-Wno-switch",
@@ -285,9 +293,11 @@ def parse_vpc(vpc_path: Path, extra_conds=None):
 
     def expand_macros(val: str) -> str:
         for _ in range(5):
+
             def repl(m):
                 k = m.group(1)
                 return macros.get(k, m.group(0))
+
             new_val = re.sub(r"\$([A-Za-z0-9_]+)", repl, val)
             if new_val == val:
                 break
@@ -329,14 +339,18 @@ def parse_vpc(vpc_path: Path, extra_conds=None):
             m_cond = re.search(r"(\[[^\]]+\])\s*$", s)
             if m_cond:
                 cond_expr = m_cond.group(1)
-                s_no_cond = s[:m_cond.start()].strip()
+                s_no_cond = s[: m_cond.start()].strip()
             else:
                 s_no_cond = s
 
             if s_no_cond == "{":
                 parent_active = active_stack[-1][0]
-                this_active = parent_active and (pending_cond if pending_cond is not None else True)
-                active_stack.append((this_active, pending_type or "block", pending_file))
+                this_active = parent_active and (
+                    pending_cond if pending_cond is not None else True
+                )
+                active_stack.append(
+                    (this_active, pending_type or "block", pending_file)
+                )
                 pending_cond = None
                 pending_type = None
                 pending_file = None
@@ -353,7 +367,11 @@ def parse_vpc(vpc_path: Path, extra_conds=None):
             cond_ok = eval_vpc_cond(cond_expr, conds) if cond_expr else True
 
             # Block headers
-            if re.match(r"^\$(Configuration|Project|Folder|Compiler|Linker|General|PreBuildEvent|PreLinkEvent|PostBuildEvent|SNCCompiler|Librarian)\b", s_no_cond, re.I):
+            if re.match(
+                r"^\$(Configuration|Project|Folder|Compiler|Linker|General|PreBuildEvent|PreLinkEvent|PostBuildEvent|SNCCompiler|Librarian)\b",
+                s_no_cond,
+                re.I,
+            ):
                 m_cfg = re.match(r'^\$Configuration\s+"([^"]+)"', s_no_cond, re.I)
                 if m_cfg:
                     cfg_name = m_cfg.group(1).lower()
@@ -375,7 +393,7 @@ def parse_vpc(vpc_path: Path, extra_conds=None):
             if m and m.group(1).lower() == "yes":
                 for _, _, fref in reversed(active_stack):
                     if fref is not None:
-                        for fp in (fref if isinstance(fref, list) else [fref]):
+                        for fp in fref if isinstance(fref, list) else [fref]:
                             excluded.add(fp)
                         break
                 continue
@@ -395,20 +413,22 @@ def parse_vpc(vpc_path: Path, extra_conds=None):
             if m:
                 inc_path = resolve_path(m.group(1), cur_dir)
                 # Skip base vpc boilerplate that just sets up MSVC/GCC defaults
-                if inc_path.parent.name == "vpc_scripts" and inc_path.name.startswith("source_"):
+                if inc_path.parent.name == "vpc_scripts" and inc_path.name.startswith(
+                    "source_"
+                ):
                     continue
                 process_file(inc_path)
                 continue
 
             # -$File (exclude)
-            if re.match(r'^-\$File\b', s_no_cond, re.I):
+            if re.match(r"^-\$File\b", s_no_cond, re.I):
                 for q in re.findall(r'"([^"]+)"', s_no_cond):
                     p = resolve_path(q, cur_dir)
                     excluded.add(p)
                 continue
 
             # $File (supports multiple quoted paths on one logical line)
-            if re.match(r'^\$File\b', s_no_cond, re.I):
+            if re.match(r"^\$File\b", s_no_cond, re.I):
                 fpaths = []
                 for q in re.findall(r'"([^"]+)"', s_no_cond):
                     p = resolve_path(q, cur_dir)
@@ -432,7 +452,9 @@ def parse_vpc(vpc_path: Path, extra_conds=None):
                 continue
 
             # $AdditionalIncludeDirectories
-            m = re.match(r'^\$AdditionalIncludeDirectories\s+"([^"]+)"', s_no_cond, re.I)
+            m = re.match(
+                r'^\$AdditionalIncludeDirectories\s+"([^"]+)"', s_no_cond, re.I
+            )
             if m:
                 val = expand_macros(m.group(1))
                 for tok in val.split(";"):
@@ -450,7 +472,7 @@ def parse_vpc(vpc_path: Path, extra_conds=None):
                     lib_name = lib_name[3:]
                 for suf in (".lib", ".a", ".dylib", ".so"):
                     if lib_name.endswith(suf):
-                        lib_name = lib_name[:-len(suf)]
+                        lib_name = lib_name[: -len(suf)]
                 libs.append(lib_name)
                 continue
 
@@ -519,13 +541,22 @@ def needs_rebuild(src: Path, obj: Path, dep: Path) -> bool:
 def compile_one(args):
     src, obj, dep, cmd = args
     obj.parent.mkdir(parents=True, exist_ok=True)
-    proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    proc = subprocess.run(
+        cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
+    )
     return src, obj, proc.returncode, proc.stdout, proc.stderr
 
 
 def build_target(name: str, cfg: dict, jobs: int, force: bool = False):
     print(f"\n=== Building target: {name} ({cfg['type']}) ===")
-    vpc_data = {"files": [], "defines": [], "includes": [], "libs": [], "sys_libs": [], "frameworks": []}
+    vpc_data = {
+        "files": [],
+        "defines": [],
+        "includes": [],
+        "libs": [],
+        "sys_libs": [],
+        "frameworks": [],
+    }
     if cfg.get("vpc"):
         extra_conds = dict(cfg.get("vpc_conds", {}))
         if cfg["type"] == "static":
@@ -540,10 +571,7 @@ def build_target(name: str, cfg: dict, jobs: int, force: bool = False):
 
     excl = set((ROOT / f).resolve() for f in cfg.get("exclude_files", []))
     excl_names = set(cfg.get("exclude_basenames", []))
-    files = [
-        f for f in files
-        if f.resolve() not in excl and f.name not in excl_names
-    ]
+    files = [f for f in files if f.resolve() not in excl and f.name not in excl_names]
 
     # Add memoverride.cpp for non-tier0 dylib/exe targets unless opted out
     if cfg["type"] in ("dylib", "exe") and not cfg.get("no_memoverride", False):
@@ -558,8 +586,17 @@ def build_target(name: str, cfg: dict, jobs: int, force: bool = False):
             print(f"    - {m}")
         files = [f for f in files if f.exists()]
 
-    defines = list(BASE_DEFINES) + [f"MEMOVERRIDE_MODULE={name}"] + vpc_data["defines"] + cfg.get("defines", [])
-    includes = list(BASE_INCLUDES) + vpc_data["includes"] + [str(ROOT / i) for i in cfg.get("includes", [])]
+    defines = (
+        list(BASE_DEFINES)
+        + [f"MEMOVERRIDE_MODULE={name}"]
+        + vpc_data["defines"]
+        + cfg.get("defines", [])
+    )
+    includes = (
+        list(BASE_INCLUDES)
+        + vpc_data["includes"]
+        + [str(ROOT / i) for i in cfg.get("includes", [])]
+    )
     if cfg.get("vpc"):
         includes.insert(0, str((ROOT / cfg["vpc"]).parent))
 
@@ -580,7 +617,9 @@ def build_target(name: str, cfg: dict, jobs: int, force: bool = False):
             continue
 
         ext = src.suffix.lower()
-        is_c = (ext in (".c", ".m")) and not (ext == ".c" and cfg.get("compile_c_as_cpp", False))
+        is_c = (ext in (".c", ".m")) and not (
+            ext == ".c" and cfg.get("compile_c_as_cpp", False)
+        )
         is_objcpp = ext == ".mm"
         is_objc = ext == ".m"
         compiler = CC if is_c else CXX
@@ -615,9 +654,14 @@ def build_target(name: str, cfg: dict, jobs: int, force: bool = False):
                         if err:
                             print("\n".join(err.splitlines()[:40]))
         if errors:
-            print(f"\n  [ERROR] {len(errors)} file(s) failed to compile in target '{name}':")
+            print(
+                f"\n  [ERROR] {len(errors)} file(s) failed to compile in target '{name}':"
+            )
             for src, out, err in errors[5:]:
-                first_err = next((l for l in err.splitlines() if "error:" in l), err.splitlines()[0] if err else "")
+                first_err = next(
+                    (l for l in err.splitlines() if "error:" in l),
+                    err.splitlines()[0] if err else "",
+                )
                 print(f"    - {src.relative_to(ROOT)}: {first_err}")
             return False
     else:
@@ -631,7 +675,9 @@ def build_target(name: str, cfg: dict, jobs: int, force: bool = False):
         if out_path.exists():
             out_path.unlink()
         cmd = [AR, "rcs", str(out_path)] + [str(o) for o in objs]
-        proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        proc = subprocess.run(
+            cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
+        )
         if proc.returncode != 0:
             print(proc.stderr)
             return False
@@ -639,7 +685,11 @@ def build_target(name: str, cfg: dict, jobs: int, force: bool = False):
         return True
 
     link_cmd = [
-        CXX, "-arch", "arm64", "-isysroot", SDK_PATH,
+        CXX,
+        "-arch",
+        "arm64",
+        "-isysroot",
+        SDK_PATH,
         "-L" + str(LIB_DIR),
         "-L" + str(BIN_DIR),
         "-L/opt/homebrew/opt/sdl2/lib",
@@ -652,7 +702,8 @@ def build_target(name: str, cfg: dict, jobs: int, force: bool = False):
         install_name = f"@rpath/{out_path.name}"
         link_cmd += [
             "-dynamiclib",
-            "-install_name", install_name,
+            "-install_name",
+            install_name,
             "-Wl,-rpath,@loader_path",
             "-Wl,-rpath,@loader_path/../../bin",
             "-Wl,-rpath,/opt/homebrew/opt/sdl2/lib",
@@ -696,7 +747,9 @@ def build_target(name: str, cfg: dict, jobs: int, force: bool = False):
     link_cmd += cfg.get("ldflags", [])
     link_cmd += ["-o", str(out_path)]
 
-    proc = subprocess.run(link_cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    proc = subprocess.run(
+        link_cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
+    )
     if proc.returncode != 0:
         print(f"  [LINK FAIL] {name}:")
         print("\n".join(proc.stderr.splitlines()[:80]))
@@ -883,8 +936,24 @@ TARGETS = {
             "togl/linuxwin/cglmquery.cpp",
             "togl/linuxwin/intelglmallocworkaround.cpp",
         ],
-        "libs": ["dxvk_bridge", "tier0", "vstdlib", "tier1", "tier2", "interfaces", "mathlib", "SDL2"],
-        "frameworks": ["OpenGL", "Cocoa", "Carbon", "IOKit", "CoreFoundation", "QuartzCore"],
+        "libs": [
+            "dxvk_bridge",
+            "tier0",
+            "vstdlib",
+            "tier1",
+            "tier2",
+            "interfaces",
+            "mathlib",
+            "SDL2",
+        ],
+        "frameworks": [
+            "OpenGL",
+            "Cocoa",
+            "Carbon",
+            "IOKit",
+            "CoreFoundation",
+            "QuartzCore",
+        ],
     },
     "filesystem_stdio": {
         "type": "dylib",
@@ -898,7 +967,15 @@ TARGETS = {
         "type": "dylib",
         "vpc": "inputsystem/inputsystem.vpc",
         "output": BIN_DIR / "inputsystem.dylib",
-        "libs": ["tier0", "vstdlib", "steam_api", "tier1", "tier2", "interfaces", "SDL2"],
+        "libs": [
+            "tier0",
+            "vstdlib",
+            "steam_api",
+            "tier1",
+            "tier2",
+            "interfaces",
+            "SDL2",
+        ],
         "frameworks": ["Carbon", "IOKit", "CoreFoundation"],
     },
     "soundemittersystem": {
@@ -932,9 +1009,29 @@ TARGETS = {
         "vpc": "launcher/launcher.vpc",
         "output": BIN_DIR / "launcher.dylib",
         "defines": ["LAUNCHERONLY"],
-        "libs": ["tier0", "vstdlib", "togl", "steam_api", "appframework", "tier1", "tier2", "tier3", "interfaces", "mathlib", "SDL2"],
+        "libs": [
+            "tier0",
+            "vstdlib",
+            "togl",
+            "steam_api",
+            "appframework",
+            "tier1",
+            "tier2",
+            "tier3",
+            "interfaces",
+            "mathlib",
+            "SDL2",
+        ],
         "sys_libs": ["iconv"],
-        "frameworks": ["Carbon", "AppKit", "OpenGL", "IOKit", "Cocoa", "QuartzCore"],
+        "frameworks": [
+            "Carbon",
+            "AppKit",
+            "OpenGL",
+            "IOKit",
+            "Cocoa",
+            "QuartzCore",
+            "CoreGraphics",
+        ],
     },
     "portal2_osx": {
         "type": "exe",
@@ -950,7 +1047,9 @@ TARGETS = {
         "output": LIB_DIR / "libjoltphysics.a",
         "extra_files": sorted(
             str(p.relative_to(ROOT))
-            for p in (ROOT / "thirdparty/vphysics-jolt/joltphysics/src/Jolt").rglob("*.cpp")
+            for p in (ROOT / "thirdparty/vphysics-jolt/joltphysics/src/Jolt").rglob(
+                "*.cpp"
+            )
         ),
         "includes": ["thirdparty/vphysics-jolt/joltphysics/src"],
         "defines": ["JPH_DISABLE_CUSTOM_ALLOCATOR", "JPH_DEBUG_RENDERER"],
@@ -985,9 +1084,21 @@ TARGETS = {
             "thirdparty/vphysics-jolt/vphysics_jolt",
             "thirdparty/vphysics-jolt/joltphysics/src",
         ],
-        "defines": ["GAME_PORTAL2", "JPH_DISABLE_CUSTOM_ALLOCATOR", "JPH_DEBUG_RENDERER"],
+        "defines": [
+            "GAME_PORTAL2",
+            "JPH_DISABLE_CUSTOM_ALLOCATOR",
+            "JPH_DEBUG_RENDERER",
+        ],
         "cflags": ["-std=gnu++17"],
-        "libs": ["joltphysics", "tier0", "vstdlib", "tier1", "tier2", "interfaces", "mathlib"],
+        "libs": [
+            "joltphysics",
+            "tier0",
+            "vstdlib",
+            "tier1",
+            "tier2",
+            "interfaces",
+            "mathlib",
+        ],
     },
     "localize": {
         "type": "dylib",
@@ -1001,11 +1112,25 @@ TARGETS = {
         "extra_files": ["avi/bik_ffmpeg.cpp"],
         "includes": ["/opt/homebrew/opt/ffmpeg/include"],
         "cflags": ["-std=gnu++17"],
-        "libs": ["tier0", "vstdlib", "tier1", "tier2", "interfaces", "mathlib", "bitmap", "vtf", "SDL2"],
+        "libs": [
+            "tier0",
+            "vstdlib",
+            "tier1",
+            "tier2",
+            "interfaces",
+            "mathlib",
+            "bitmap",
+            "vtf",
+            "SDL2",
+        ],
         "ldflags": [
             "-L/opt/homebrew/opt/ffmpeg/lib",
             "-Wl,-rpath,/opt/homebrew/opt/ffmpeg/lib",
-            "-lavformat", "-lavcodec", "-lavutil", "-lswscale", "-lswresample",
+            "-lavformat",
+            "-lavcodec",
+            "-lavutil",
+            "-lswscale",
+            "-lswresample",
         ],
     },
     "materialsystem": {
@@ -1013,7 +1138,18 @@ TARGETS = {
         "vpc": "materialsystem/materialsystem.vpc",
         "output": BIN_DIR / "materialsystem.dylib",
         "defines": ["MATERIALSYSTEM_EXPORTS", "DEFINE_MATERIALSYSTEM_INTERFACE"],
-        "libs": ["tier0", "vstdlib", "togl", "tier1", "tier2", "interfaces", "mathlib", "bitmap", "vtf", "shaderlib"],
+        "libs": [
+            "tier0",
+            "vstdlib",
+            "togl",
+            "tier1",
+            "tier2",
+            "interfaces",
+            "mathlib",
+            "bitmap",
+            "vtf",
+            "shaderlib",
+        ],
         "frameworks": ["OpenGL", "Cocoa"],
     },
     "shaderapidx9": {
@@ -1021,7 +1157,18 @@ TARGETS = {
         "vpc": "materialsystem/shaderapidx9/shaderapidx9.vpc",
         "output": BIN_DIR / "shaderapidx9.dylib",
         "defines": ["SHADERAPIDX9", "SHADER_DLL_EXPORT"],
-        "libs": ["tier0", "vstdlib", "togl", "tier1", "tier2", "interfaces", "mathlib", "bitmap", "vtf", "videocfg"],
+        "libs": [
+            "tier0",
+            "vstdlib",
+            "togl",
+            "tier1",
+            "tier2",
+            "interfaces",
+            "mathlib",
+            "bitmap",
+            "vtf",
+            "videocfg",
+        ],
         "frameworks": ["OpenGL", "Cocoa", "Carbon", "IOKit"],
     },
     "shaderapiempty": {
@@ -1035,7 +1182,11 @@ TARGETS = {
         "vpc": "materialsystem/stdshaders/stdshader_dx9.vpc",
         "output": BIN_DIR / "stdshader_dx9.dylib",
         "defines": ["STDSHADER_DX9_DLL_EXPORT", "FAST_MATERIALVAR_ACCESS"],
-        "includes": ["materialsystem/stdshaders", "materialsystem/stdshaders/fxctmp9", "materialsystem/stdshaders/vshtmp9"],
+        "includes": [
+            "materialsystem/stdshaders",
+            "materialsystem/stdshaders/fxctmp9",
+            "materialsystem/stdshaders/vshtmp9",
+        ],
         "libs": ["tier0", "vstdlib", "tier1", "interfaces", "mathlib", "shaderlib"],
     },
     "studiorender": {
@@ -1043,20 +1194,47 @@ TARGETS = {
         "vpc": "studiorender/studiorender.vpc",
         "output": BIN_DIR / "studiorender.dylib",
         "defines": ["STUDIORENDER_EXPORTS"],
-        "libs": ["tier0", "vstdlib", "tier1", "tier2", "tier3", "interfaces", "mathlib", "bitmap"],
+        "libs": [
+            "tier0",
+            "vstdlib",
+            "tier1",
+            "tier2",
+            "tier3",
+            "interfaces",
+            "mathlib",
+            "bitmap",
+        ],
     },
     "datacache": {
         "type": "dylib",
         "vpc": "datacache/datacache.vpc",
         "output": BIN_DIR / "datacache.dylib",
         "defines": ["DATACACHE_EXPORTS"],
-        "libs": ["tier0", "vstdlib", "tier1", "tier2", "tier3", "interfaces", "mathlib", "vpklib"],
+        "libs": [
+            "tier0",
+            "vstdlib",
+            "tier1",
+            "tier2",
+            "tier3",
+            "interfaces",
+            "mathlib",
+            "vpklib",
+        ],
     },
     "vgui2": {
         "type": "dylib",
         "vpc": "vgui2/src/vgui_dll.vpc",
         "output": BIN_DIR / "vgui2.dylib",
-        "libs": ["tier0", "vstdlib", "tier1", "tier2", "tier3", "interfaces", "mathlib", "SDL2"],
+        "libs": [
+            "tier0",
+            "vstdlib",
+            "tier1",
+            "tier2",
+            "tier3",
+            "interfaces",
+            "mathlib",
+            "SDL2",
+        ],
         "frameworks": ["Carbon", "Cocoa", "CoreFoundation"],
     },
     "vguimatsurface": {
@@ -1066,7 +1244,20 @@ TARGETS = {
         "defines": ["VGUIMATSURFACE_DLL_EXPORT", "GAMEUI_EXPORTS"],
         "cflags": ["-UENABLE_CHROMEHTMLWINDOW"],
         "exclude_basenames": ["chromehtmlwindow.cpp"],
-        "libs": ["tier0", "vstdlib", "tier1", "tier2", "tier3", "interfaces", "mathlib", "bitmap", "dmxloader", "vgui_controls", "vgui_surfacelib", "SDL2"],
+        "libs": [
+            "tier0",
+            "vstdlib",
+            "tier1",
+            "tier2",
+            "tier3",
+            "interfaces",
+            "mathlib",
+            "bitmap",
+            "dmxloader",
+            "vgui_controls",
+            "vgui_surfacelib",
+            "SDL2",
+        ],
         "ldflags": ["-L/opt/homebrew/opt/fontconfig/lib", "-lfreetype", "-lfontconfig"],
         "frameworks": ["Carbon", "Cocoa", "CoreFoundation", "ApplicationServices"],
     },
@@ -1076,11 +1267,53 @@ TARGETS = {
         "output": BIN_DIR / "engine.dylib",
         "defines": ["ENGINE_DLL", "USE_BREAKPAD_HANDLER=0"],
         "cflags": ["-UPORTAL2_PUZZLEMAKER"],
-        "includes": ["engine", "engine/audio", "engine/audio/private", "engine/audio/public", "thirdparty/bzip2"],
-        "exclude_basenames": ["snd_dev_direct.cpp", "snd_dev_wave.cpp", "voice_mixer_controls.cpp", "voice_record_dsound.cpp"],
-        "libs": ["tier0", "vstdlib", "togl", "steam_api", "appframework", "tier1", "tier2", "tier3", "interfaces", "mathlib", "bitmap", "vtf", "vpklib", "dmxloader", "vgui_controls", "matsys_controls", "videocfg", "SDL2", "jpeg"],
+        "includes": [
+            "engine",
+            "engine/audio",
+            "engine/audio/private",
+            "engine/audio/public",
+            "thirdparty/bzip2",
+        ],
+        "exclude_basenames": [
+            "snd_dev_direct.cpp",
+            "snd_dev_wave.cpp",
+            "voice_mixer_controls.cpp",
+            "voice_record_dsound.cpp",
+        ],
+        "libs": [
+            "tier0",
+            "vstdlib",
+            "togl",
+            "steam_api",
+            "appframework",
+            "tier1",
+            "tier2",
+            "tier3",
+            "interfaces",
+            "mathlib",
+            "bitmap",
+            "vtf",
+            "vpklib",
+            "dmxloader",
+            "vgui_controls",
+            "matsys_controls",
+            "videocfg",
+            "SDL2",
+            "jpeg",
+        ],
         "sys_libs": ["z", "bz2", "pthread", "curl"],
-        "frameworks": ["Carbon", "Cocoa", "OpenGL", "IOKit", "CoreAudio", "AudioToolbox", "AudioUnit", "CoreFoundation", "OpenAL"],
+        "frameworks": [
+            "Carbon",
+            "Cocoa",
+            "OpenGL",
+            "IOKit",
+            "CoreAudio",
+            "AudioToolbox",
+            "AudioUnit",
+            "CoreFoundation",
+            "OpenAL",
+            "CoreGraphics",
+        ],
     },
     "matchmakingbase": {
         "type": "static",
@@ -1095,27 +1328,78 @@ TARGETS = {
         "output": PORTAL2_BIN_DIR / "matchmaking.dylib",
         "defines": ["MATCHMAKING_DLL", "NO_STEAM"],
         "includes": ["matchmaking", "matchmaking/portal2", "common/xlast_portal2"],
-        "libs": ["tier0", "vstdlib", "steam_api", "matchmakingbase", "tier1", "tier2", "tier3", "interfaces", "mathlib", "vgui_controls"],
+        "libs": [
+            "tier0",
+            "vstdlib",
+            "steam_api",
+            "matchmakingbase",
+            "tier1",
+            "tier2",
+            "tier3",
+            "interfaces",
+            "mathlib",
+            "vgui_controls",
+        ],
     },
     "client": {
         "type": "dylib",
         "vpc": "game/client/client_portal2.vpc",
         "vpc_conds": {"NO_STEAM": True},
         "output": PORTAL2_BIN_DIR / "client.dylib",
-        "defines": ["CLIENT_DLL", "PORTAL2", "PORTAL", "GAMEUI_EMBEDDED", "GAMEUI_EXPORTS", "NO_STEAM"],
-        "cflags": ["-UPORTAL2_PUZZLEMAKER", "-include", str(ROOT / "public/tier0/platform.h")],
+        "defines": [
+            "CLIENT_DLL",
+            "PORTAL2",
+            "PORTAL",
+            "GAMEUI_EMBEDDED",
+            "GAMEUI_EXPORTS",
+            "NO_STEAM",
+        ],
+        "cflags": [
+            "-UPORTAL2_PUZZLEMAKER",
+            "-include",
+            str(ROOT / "public/tier0/platform.h"),
+        ],
         "exclude_basenames": ["vratemapdialog.cpp", "vquickplay.cpp"],
         "includes": [
-            "game/client", "game/shared", "game/client/portal", "game/client/portal2",
-            "game/client/portal2/gameui", "game/shared/portal", "game/shared/portal2",
-            "game/shared/hl2", "game/shared/episodic", "game/shared/multiplayer",
-            "game/client/hl2", "game/client/hl2/elements", "public/meshutils", "common/xlast_portal2",
+            "game/client",
+            "game/shared",
+            "game/client/portal",
+            "game/client/portal2",
+            "game/client/portal2/gameui",
+            "game/shared/portal",
+            "game/shared/portal2",
+            "game/shared/hl2",
+            "game/shared/episodic",
+            "game/shared/multiplayer",
+            "game/client/hl2",
+            "game/client/hl2/elements",
+            "public/meshutils",
+            "common/xlast_portal2",
         ],
         "libs": [
-            "tier0", "vstdlib", "steam_api", "tier1", "tier2", "tier3", "interfaces",
-            "mathlib", "bitmap", "vtf", "vpklib", "videocfg", "dmxloader", "bonesetup",
-            "choreoobjects", "particles", "meshutils", "raytrace", "blobulator",
-            "vgui_controls", "matsys_controls", "SDL2", "jpeg",
+            "tier0",
+            "vstdlib",
+            "steam_api",
+            "tier1",
+            "tier2",
+            "tier3",
+            "interfaces",
+            "mathlib",
+            "bitmap",
+            "vtf",
+            "vpklib",
+            "videocfg",
+            "dmxloader",
+            "bonesetup",
+            "choreoobjects",
+            "particles",
+            "meshutils",
+            "raytrace",
+            "blobulator",
+            "vgui_controls",
+            "matsys_controls",
+            "SDL2",
+            "jpeg",
         ],
         "sys_libs": ["z"],
         "frameworks": ["Carbon", "Cocoa", "CoreFoundation"],
@@ -1126,18 +1410,45 @@ TARGETS = {
         "vpc_conds": {"NO_STEAM": True},
         "output": PORTAL2_BIN_DIR / "server.dylib",
         "defines": ["GAME_DLL", "PORTAL2", "PORTAL", "NO_STEAM"],
-        "cflags": ["-UPORTAL2_PUZZLEMAKER", "-include", str(ROOT / "public/tier0/platform.h")],
+        "cflags": [
+            "-UPORTAL2_PUZZLEMAKER",
+            "-include",
+            str(ROOT / "public/tier0/platform.h"),
+        ],
         "extra_files": ["build_macos/stubs/responserules_stub.cpp"],
         "includes": [
-            "game/server", "game/shared", "game/server/portal", "game/server/portal2",
-            "game/shared/portal", "game/shared/portal2",
-            "game/shared/hl2", "game/shared/episodic", "game/shared/multiplayer",
-            "game/server/hl2", "game/server/episodic", "common/xlast_portal2",
+            "game/server",
+            "game/shared",
+            "game/server/portal",
+            "game/server/portal2",
+            "game/shared/portal",
+            "game/shared/portal2",
+            "game/shared/hl2",
+            "game/shared/episodic",
+            "game/shared/multiplayer",
+            "game/server/hl2",
+            "game/server/episodic",
+            "common/xlast_portal2",
         ],
         "libs": [
-            "tier0", "vstdlib", "steam_api", "tier1", "tier2", "tier3", "interfaces",
-            "mathlib", "bitmap", "vpklib", "videocfg", "dmxloader", "bonesetup",
-            "choreoobjects", "particles", "meshutils", "raytrace", "vgui_controls",
+            "tier0",
+            "vstdlib",
+            "steam_api",
+            "tier1",
+            "tier2",
+            "tier3",
+            "interfaces",
+            "mathlib",
+            "bitmap",
+            "vpklib",
+            "videocfg",
+            "dmxloader",
+            "bonesetup",
+            "choreoobjects",
+            "particles",
+            "meshutils",
+            "raytrace",
+            "vgui_controls",
         ],
         "sys_libs": ["z"],
     },
@@ -1149,23 +1460,51 @@ def ensure_vphysics_jolt_patched():
     patch_file = ROOT / "patches" / "vphysics-jolt.patch"
     if not vjolt_dir.is_dir():
         print(f"Missing {vjolt_dir}. Clone it with:")
-        print("  git clone --recursive https://github.com/misyltoad/VPhysics-Jolt.git thirdparty/vphysics-jolt && git -C thirdparty/vphysics-jolt checkout 4c9016b && git -C thirdparty/vphysics-jolt submodule update --init --recursive")
+        print(
+            "  git clone --recursive https://github.com/misyltoad/VPhysics-Jolt.git thirdparty/vphysics-jolt && git -C thirdparty/vphysics-jolt checkout 4c9016b && git -C thirdparty/vphysics-jolt submodule update --init --recursive"
+        )
         sys.exit(1)
     if not any((vjolt_dir / "joltphysics" / "src" / "Jolt").rglob("*.cpp")):
-        print("Missing JoltPhysics submodule in thirdparty/vphysics-jolt/joltphysics. Run:")
+        print(
+            "Missing JoltPhysics submodule in thirdparty/vphysics-jolt/joltphysics. Run:"
+        )
         print("  git -C thirdparty/vphysics-jolt submodule update --init --recursive")
         sys.exit(1)
     if not patch_file.is_file():
         return
     # Already applied?
-    if subprocess.run(["git", "-C", str(vjolt_dir), "apply", "--check", "--reverse", str(patch_file)], capture_output=True).returncode == 0:
+    if (
+        subprocess.run(
+            [
+                "git",
+                "-C",
+                str(vjolt_dir),
+                "apply",
+                "--check",
+                "--reverse",
+                str(patch_file),
+            ],
+            capture_output=True,
+        ).returncode
+        == 0
+    ):
         return
     # Cleanly applicable?
-    if subprocess.run(["git", "-C", str(vjolt_dir), "apply", "--check", str(patch_file)], capture_output=True).returncode == 0:
-        subprocess.run(["git", "-C", str(vjolt_dir), "apply", str(patch_file)], check=True)
+    if (
+        subprocess.run(
+            ["git", "-C", str(vjolt_dir), "apply", "--check", str(patch_file)],
+            capture_output=True,
+        ).returncode
+        == 0
+    ):
+        subprocess.run(
+            ["git", "-C", str(vjolt_dir), "apply", str(patch_file)], check=True
+        )
         print(f"  [PATCH] Applied {patch_file.relative_to(ROOT)}")
     else:
-        print(f"  [WARN] {patch_file.relative_to(ROOT)} does not apply cleanly (local edits in thirdparty/vphysics-jolt?)")
+        print(
+            f"  [WARN] {patch_file.relative_to(ROOT)} does not apply cleanly (local edits in thirdparty/vphysics-jolt?)"
+        )
 
 
 DEFAULT_GAMEINFO = """"GameInfo"
@@ -1251,7 +1590,9 @@ exec "$BUNDLE_GAME/portal2_osx" -game portal2 -novid -glmdisablemtgl "$@" >> "$D
 def build_app():
     exe_src = GAME_DIR / "portal2_osx"
     if not exe_src.is_file():
-        print("Missing build_macos/game/portal2_osx. Build first with: python3 build_macos.py all app")
+        print(
+            "Missing build_macos/game/portal2_osx. Build first with: python3 build_macos.py all app"
+        )
         return False
 
     app_dir = BUILD_DIR / "Portal 2.app"
@@ -1268,7 +1609,10 @@ def build_app():
     macos_dir.mkdir(parents=True, exist_ok=True)
 
     shutil.copy2(exe_src, bundle_game / "portal2_osx")
-    for src_dir, dst_dir in [(BIN_DIR, bundle_game / "bin"), (PORTAL2_BIN_DIR, bundle_game / "portal2" / "bin")]:
+    for src_dir, dst_dir in [
+        (BIN_DIR, bundle_game / "bin"),
+        (PORTAL2_BIN_DIR, bundle_game / "portal2" / "bin"),
+    ]:
         for f in src_dir.glob("*.dylib"):
             shutil.copy2(f, dst_dir / f.name)
 
@@ -1281,8 +1625,10 @@ def build_app():
 
     icon_plist = ""
     for candidate in [
-        Path.home() / "Library/Application Support/Steam/steamapps/common/Portal 2/portal2/resource/portal2.icns",
-        Path.home() / "Library/Application Support/Steam/steamapps/common/Portal 2/Portal 2.icns",
+        Path.home()
+        / "Library/Application Support/Steam/steamapps/common/Portal 2/portal2/resource/portal2.icns",
+        Path.home()
+        / "Library/Application Support/Steam/steamapps/common/Portal 2/Portal 2.icns",
     ]:
         if candidate.is_file():
             shutil.copy2(candidate, res_dir / "Portal 2.icns")
@@ -1328,7 +1674,11 @@ def main():
     parser.add_argument("targets", nargs="*", default=["tier0"])
     parser.add_argument("-j", "--jobs", type=int, default=os.cpu_count() or 8)
     parser.add_argument("-f", "--force", action="store_true")
-    parser.add_argument("--opt", action="store_true", help="Build with -O3 -mcpu=native -gline-tables-only")
+    parser.add_argument(
+        "--opt",
+        action="store_true",
+        help="Build with -O3 -mcpu=native -gline-tables-only",
+    )
     args = parser.parse_args()
 
     if args.opt:
