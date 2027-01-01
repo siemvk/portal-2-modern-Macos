@@ -2070,6 +2070,10 @@ bool CBaseServer::CheckIPRestrictions( const netadr_t &adr, int nAuthProtocol )
 		// allow connection, if client has a private IP
 		if ( adr.IsReservedAdr() )
 			return true;
+
+		// allow connection over CGNAT / Tailscale VPN (100.64.0.0/10)
+		if ( adr.type == NA_IP && adr.ip[0] == 100 && ( adr.ip[1] & 0xC0 ) == 64 )
+			return true;
 		
 		// reject connection
 		return false;

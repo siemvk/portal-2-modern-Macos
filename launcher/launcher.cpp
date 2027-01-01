@@ -1075,6 +1075,9 @@ bool GrabSourceMutex()
 		return false;
 	}
 #elif defined(OSX)
+	if ( CommandLine()->FindParm( "-allowmultiple" ) )
+		return true;
+
 	// Under OSX use flock in /tmp/source_engine_<game>.lock, create the file if it doesn't exist
 	const char *pchGameParam = CommandLine()->ParmValue( "-game", DEFAULT_HL2_GAMEDIR );
 	CRC32_t gameCRC;

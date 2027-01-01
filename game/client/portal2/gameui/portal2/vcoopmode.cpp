@@ -44,7 +44,7 @@ void CCoopMode::OnCommand( char const *pCommand )
 {
 	if ( !V_stricmp( pCommand, "OpenStandardCoopDialog" ) )
 	{
-#ifdef _GAMECONSOLE
+#if defined( _GAMECONSOLE ) || defined( NO_STEAM )
 
 		KeyValues *pSettings = KeyValues::FromString(
 			"settings",
@@ -52,9 +52,11 @@ void CCoopMode::OnCommand( char const *pCommand )
 			);
 		KeyValues::AutoDelete autodelete( pSettings );
 
+#ifdef _GAMECONSOLE
 		if ( XBX_GetPrimaryUserIsGuest() )
 			CUIGameData::Get()->InitiateSplitscreenPartnerDetection( "coop" );
 		else
+#endif
 			CBaseModPanel::GetSingleton().OpenWindow( WT_STARTCOOPGAME, this, true, pSettings );
 #else
 		CUIGameData::Get()->InitiateOnlineCoopPlay( this, "playonline", "coop" );

@@ -214,6 +214,11 @@ public:
 	{
 #if defined(WIN32) || defined(_GAMECONSOLE)
 		JOYINFOEX m_JoyInfoEx;
+#elif defined(LINUX) || (defined(OSX) && defined(USE_SDL))
+		void *m_pDevice;  // Really an SDL_GameController*, NULL if not present.
+		void *m_pHaptic;  // Really an SDL_Haptic*
+		float m_fCurrentRumble;
+		bool m_bRumbleEnabled;
 #elif defined(OSX)
 		FFDeviceObjectReference m_FFInterface;
 		IOHIDDeviceInterface **m_Interface;
@@ -230,12 +235,6 @@ public:
 		OSXInputValue_t m_vaxis;
 		OSXInputValue_t m_POV;
 		OSXInputValue_t m_Buttons[MAX_JOYSTICK_BUTTONS];
-#elif defined(LINUX)
-		void *m_pDevice;  // Really an SDL_GameController*, NULL if not present.
-		void *m_pHaptic;  // Really an SDL_Haptic*
-		float m_fCurrentRumble;
-		bool m_bRumbleEnabled;
-
 #else
 #error
 #endif
@@ -383,8 +382,8 @@ public:
 private:
 
 	// Purpose: Get raw joystick sample along axis
-#if defined(LINUX)
-	// unused on Linux.
+#if defined(LINUX) || (defined(OSX) && defined(USE_SDL))
+	// unused on SDL2 GameController.
 #elif defined(OSX)
 	unsigned int AxisValue( JoystickAxis_t axis, JoystickInfo_t &info );
 #else
@@ -472,7 +471,16 @@ private:
 
 	// Poll input state for different OSes.
 #elif defined( PLATFORM_OSX )
+public:
 	void PollInputState_OSX();
+#if defined( USE_SDL )
+	void JoystickHotplugAdded( int joystickIndex );
+	void JoystickHotplugRemoved( int joystickId );
+	void JoystickButtonPress( int joystickId, int button );
+	void JoystickButtonRelease( int joystickId, int button );
+	void JoystickAxisMotion( int joystickId, int axis, int value );
+#endif
+private:
 	void HIDGetElementInfo( CFTypeRef refElement, OSXInputValue_t &input );
 	bool HIDBuildDevice( io_object_t ioHIDDeviceObject, JoystickInfo_t &info );
 	bool HIDCreateOpenDeviceInterface( io_object_t hidDevice, JoystickInfo_t &info );

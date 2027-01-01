@@ -1164,6 +1164,13 @@ void CPortal_Player::OnFullyConnected()
 		SetThink( &CPortal_Player::PlayerTransitionCompleteThink );
 		SetNextThink( gpGlobals->curtime + 1.0f );
 
+#if defined( NO_STEAM )
+		if ( PortalMPGameRules() )
+		{
+			PortalMPGameRules()->SetMapCompleteData( GetTeamNumber() == TEAM_BLUE ? 0 : 1 );
+		}
+#endif
+
 		if ( !PortalMPGameRules()->IsPlayerDataReceived( 0 ) || !PortalMPGameRules()->IsPlayerDataReceived( 1 ) )
 		{
 			bool bIsCommunityCoopHub = PortalMPGameRules()->IsCommunityCoopHub();

@@ -967,6 +967,8 @@ TARGETS = {
         "type": "dylib",
         "vpc": "inputsystem/inputsystem.vpc",
         "output": BIN_DIR / "inputsystem.dylib",
+        "exclude_basenames": ["joystick_osx.cpp"],
+        "extra_files": ["inputsystem/joystick_linux.cpp"],
         "libs": [
             "tier0",
             "vstdlib",

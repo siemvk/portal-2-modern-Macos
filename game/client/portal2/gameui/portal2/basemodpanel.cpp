@@ -1698,6 +1698,10 @@ void CBaseModPanel::RunFrame()
 	CBaseModFrame::RunFrameOnListeners();
 
 	CUIGameData::Get()->RunFrame();
+#if defined( NO_STEAM )
+	extern void UpdateLanCoopHostWait();
+	UpdateLanCoopHostWait();
+#endif
 
 	if ( m_DelayActivation )
 	{

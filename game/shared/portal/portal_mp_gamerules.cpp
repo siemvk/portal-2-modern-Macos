@@ -1501,11 +1501,36 @@ void CPortalMPGameRules::InitDefaultAIRelationships()
 
 void CPortalMPGameRules::SetMapCompleteData( int nPlayer )
 {
+	if ( nPlayer < 0 || nPlayer > 1 )
+		return;
+
 	if ( m_bDataReceived[ nPlayer ] )
 	{
 		// Already got data for this player! Don't ask for it again
 		return;
 	}
+
+#if defined( NO_STEAM )
+	KeyValues *kvProgress = new KeyValues( "CoopProgress" );
+	if ( kvProgress->LoadFromFile( filesystem, "cfg/coop_progress.txt", "MOD" ) )
+	{
+		for ( KeyValues *kvVal = kvProgress->GetFirstValue(); kvVal; kvVal = kvVal->GetNextValue() )
+		{
+			if ( kvVal->GetInt() != 0 )
+			{
+				SetMapCompleteSimple( nPlayer, kvVal->GetName(), true );
+			}
+		}
+	}
+	kvProgress->deleteThis();
+	m_bDataReceived[ nPlayer ] = true;
+	if ( ( m_bDataReceived[ 0 ] && m_bDataReceived[ 1 ] ) || !mp_dev_wait_for_other_player.GetBool() || ( IsLocalSplitScreen() && IsCreditsMap() ) || IsCommunityCoopHub() )
+	{
+		SendAllMapCompleteData();
+		StartPlayerTransitionThinks();
+	}
+	return;
+#endif
 
 	// Get the player
 	CPortal_Player *pPlayer = NULL;
@@ -2020,6 +2045,16 @@ void CPortalMPGameRules::SetBranchComplete( int nBranch, bool bComplete /*= true
 
 void CPortalMPGameRules::SetMapComplete( const char *pchName, bool bComplete /*= true*/ )
 {
+#if defined( NO_STEAM )
+	if ( pchName && pchName[0] )
+	{
+		KeyValues *kvProgress = new KeyValues( "CoopProgress" );
+		kvProgress->LoadFromFile( filesystem, "cfg/coop_progress.txt", "MOD" );
+		kvProgress->SetInt( pchName, bComplete ? 1 : 0 );
+		kvProgress->SaveToFile( filesystem, "cfg/coop_progress.txt", "MOD" );
+		kvProgress->deleteThis();
+	}
+#endif
 	// Mark it in storage
 	for( int i = 1; i <= gpGlobals->maxClients; ++i )
 	{

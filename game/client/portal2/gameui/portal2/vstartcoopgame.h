@@ -10,6 +10,7 @@
 #include "basemodui.h"
 #include "vfoundgames.h"
 #include "matchmaking/imatchframework.h"
+#include "vgui_controls/textentry.h"
 
 namespace BaseModUI {
 
@@ -26,7 +27,10 @@ public:
 protected:
 	virtual void OnCommand( char const *szCommand );
 	virtual void ApplySchemeSettings(vgui::IScheme *pScheme);
+	virtual void ApplySettings( KeyValues *pInResourceData );
 	virtual void OnKeyCodePressed(vgui::KeyCode code);
+	virtual void OnKeyCodeTyped(vgui::KeyCode code);
+	virtual void OnThink();
 	virtual void Activate();
 
 
@@ -37,6 +41,11 @@ private:
 
 	static char sm_szGameMode[64];
 	static char sm_szChallengeMap[64];
+	vgui::TextEntry *m_pJoinIPInput;
+	Color m_TextEntryFocusFg;
+	Color m_TextEntryFocusBg;
+	Color m_TextEntryNonFocusFg;
+	Color m_TextEntryNonFocusBg;
 };
 
 };

@@ -1198,7 +1198,6 @@ CEG_NOINLINE void MainMenu::ApplySchemeSettings(IScheme *pScheme)
 	if (cl_hide_unsupported_menu.GetBool())
 	{
 		static const char *s_UnsupportedButtons[] = {
-			"BtnCoOp",
 			"BtnPlayCommunityMaps",
 			"BtnCreateChambers",
 			"BtnEconUI",

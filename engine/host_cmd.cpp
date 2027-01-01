@@ -1147,6 +1147,11 @@ void Host_Map_Helper( const CCommand &args, EMapFlags flags )
 
 	Host_Disconnect( false );	// stop old game
 
+	if ( StringHasPrefix( name, "mp_coop" ) && sv.GetMaxClients() < 2 )
+	{
+		sv.SetMaxClients( 2 );
+	}
+
 	HostState_NewGame( name, false, bBackground, bSplitScreenConnect );
 
 	if (args.ArgC() == 10)

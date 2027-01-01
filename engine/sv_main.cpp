@@ -2730,7 +2730,7 @@ bool CGameServer::SpawnServer( char *mapname, char *startspot )
 #endif
 
 		// DLL CRC check.
-		Q_snprintf( szDllName, sizeof( szDllName ), "bin\\client.dll" );
+		Q_snprintf( szDllName, sizeof( szDllName ), "bin/client" DLL_EXT_STRING );
 		Q_FixSlashes( szDllName );
 		if ( !CRC_File( &clientDllCRC, szDllName ) )
 		{
