@@ -596,6 +596,165 @@ index 676847e..dbc096b 100644
  	// The physics system that simulates the world
  	// The debug overlay to render with (if it was ever passed to us)
  	IVJoltDebugOverlay *m_pDebugOverlay = nullptr;
+diff --git a/vphysics_jolt/vjolt_friction.cpp b/vphysics_jolt/vjolt_friction.cpp
+index 983d497..16845c9 100644
+--- a/vphysics_jolt/vjolt_friction.cpp
++++ b/vphysics_jolt/vjolt_friction.cpp
+@@ -2,56 +2,58 @@
+ #include "cbase.h"
+ 
+ #include "vjolt_friction.h"
++#include "vjolt_object.h"
+ 
+ // memdbgon must be the last include file in a .cpp file!!!
+ #include "tier0/memdbgon.h"
+ 
+-// Josh:
+-// Friction snapshots are used for the following:
+-//  - Making objects on NPCs phase through them after some time
+-//  - Something something physics damage, but that seems to work anyway... :think:
+-//  - Game code callback for freezing objects if too many objects (IVP performance backdoor) -- not relevant for us
+-//  - Disabling last portal stuff for objects after teleporting, but our trigger callbacks are robust so this game code hack doesn't seem to matter *touch wood*
+-//  - Something to do with changing paint powers
+-//  - Train physics blockers
+-// All in all, it doesn't seem to be *that* important, most things still work
+-// without it implemented.
+-// Right now, we do not have an efficient way to implement this with Jolt.
+-// Hence it is just stubby.
+-
+ //-------------------------------------------------------------------------------------------------
+ 
++JoltPhysicsFrictionSnapshot::JoltPhysicsFrictionSnapshot( JoltPhysicsObject *pSelf, std::vector<JoltFrictionContact> &&contacts )
++	: m_pSelf( pSelf )
++	, m_Contacts( std::move( contacts ) )
++{
++}
++
+ bool JoltPhysicsFrictionSnapshot::IsValid()
+ {
+-	return false;
++	return m_Index < m_Contacts.size();
+ }
+ 
+ //-------------------------------------------------------------------------------------------------
+ 
+ IPhysicsObject *JoltPhysicsFrictionSnapshot::GetObject( int index )
+ {
+-	return nullptr;
++	if ( index == 0 )
++		return m_pSelf;
++	return IsValid() ? m_Contacts[m_Index].pOther : nullptr;
+ }
+ 
+ int JoltPhysicsFrictionSnapshot::GetMaterial( int index )
+ {
+-	return 0;
++	IPhysicsObject *pObj = GetObject( index );
++	return pObj ? pObj->GetMaterialIndex() : 0;
+ }
+ 
+ //-------------------------------------------------------------------------------------------------
+ 
+ void JoltPhysicsFrictionSnapshot::GetContactPoint( Vector &out )
+ {
+-	out.Zero();
++	if ( IsValid() )
++		out = m_Contacts[m_Index].vecContactPoint;
++	else
++		out.Zero();
+ }
+ 
+-//-------------------------------------------------------------------------------------------------
+-
+ void JoltPhysicsFrictionSnapshot::GetSurfaceNormal( Vector &out )
+ {
+-	out.Zero();
++	if ( IsValid() )
++		out = m_Contacts[m_Index].vecNormal;
++	else
++		out.Zero();
+ }
+ 
++// ponytail: normal force, absorbed energy, and contact-delete marking are not tracked; add if callers need them.
+ float JoltPhysicsFrictionSnapshot::GetNormalForce()
+ {
+ 	return 0.0f;
+@@ -66,34 +68,27 @@ float JoltPhysicsFrictionSnapshot::GetEnergyAbsorbed()
+ 
+ void JoltPhysicsFrictionSnapshot::RecomputeFriction()
+ {
+-	
+ }
+ 
+ void JoltPhysicsFrictionSnapshot::ClearFrictionForce()
+ {
+-
+ }
+ 
+-//-------------------------------------------------------------------------------------------------
+-
+ void JoltPhysicsFrictionSnapshot::MarkContactForDelete()
+ {
+-
+ }
+ 
+ void JoltPhysicsFrictionSnapshot::DeleteAllMarkedContacts( bool wakeObjects )
+ {
+-
+ }
+ 
+-//-------------------------------------------------------------------------------------------------
+-
+ void JoltPhysicsFrictionSnapshot::NextFrictionData()
+ {
+-
++	if ( m_Index < m_Contacts.size() )
++		m_Index++;
+ }
+ 
+ float JoltPhysicsFrictionSnapshot::GetFrictionCoefficient()
+ {
+-	return 0.0f;
++	return IsValid() ? m_Contacts[m_Index].flFriction : 0.0f;
+ }
+diff --git a/vphysics_jolt/vjolt_friction.h b/vphysics_jolt/vjolt_friction.h
+index 6e77167..dd9db40 100644
+--- a/vphysics_jolt/vjolt_friction.h
++++ b/vphysics_jolt/vjolt_friction.h
+@@ -1,9 +1,23 @@
+ 
+ #pragma once
+ 
++#include <vector>
++
++class JoltPhysicsObject;
++
++struct JoltFrictionContact
++{
++	JoltPhysicsObject *pOther = nullptr;
++	Vector vecNormal = vec3_origin;
++	Vector vecContactPoint = vec3_origin;
++	float flFriction = 0.0f;
++};
++
+ class JoltPhysicsFrictionSnapshot final : public IPhysicsFrictionSnapshot
+ {
+ public:
++	JoltPhysicsFrictionSnapshot( JoltPhysicsObject *pSelf, std::vector<JoltFrictionContact> &&contacts );
++
+ 	bool IsValid() override;
+ 
+ 	IPhysicsObject *GetObject( int index ) override;
+@@ -23,4 +37,9 @@ public:
+ 
+ 	void NextFrictionData() override;
+ 	float GetFrictionCoefficient() override;
++
++private:
++	JoltPhysicsObject *m_pSelf = nullptr;
++	std::vector<JoltFrictionContact> m_Contacts;
++	size_t m_Index = 0;
+ };
 diff --git a/vphysics_jolt/vjolt_interface.cpp b/vphysics_jolt/vjolt_interface.cpp
 index 49c6db0..e7d47c9 100644
 --- a/vphysics_jolt/vjolt_interface.cpp
@@ -608,8 +767,140 @@ index 49c6db0..e7d47c9 100644
 +	Warning( "%s:%u: Jolt assert failed: %s\n", inFile, inLine, message );
  	return false;
  }
+diff --git a/vphysics_jolt/vjolt_listener_contact.h b/vphysics_jolt/vjolt_listener_contact.h
+index 18e40ad..da10574 100644
+--- a/vphysics_jolt/vjolt_listener_contact.h
++++ b/vphysics_jolt/vjolt_listener_contact.h
+@@ -1,6 +1,9 @@
+ 
+ #pragma once
+ 
++#include <unordered_map>
++#include "vjolt_friction.h"
++
+ #include "vjolt_controller_fluid.h"
+ 
+ struct JoltPhysicsContactPair
+@@ -55,6 +58,8 @@ public:
+ 		// to satisfy the StartTouch/EndTouch events.
+ 		ioSettings.mIsSensor = !bShouldCollide || ioSettings.mIsSensor;
+ 
++		TrackActiveContact( inBody1, inBody2, inManifold, ioSettings, pObject1, pObject2 );
++
+ 		if ( !m_pGameListener )
+ 			return;
+ 
+@@ -131,6 +136,8 @@ public:
+ 		// to satisfy the StartTouch/EndTouch events.
+ 		ioSettings.mIsSensor = !bShouldCollide || ioSettings.mIsSensor;
+ 
++		TrackActiveContact( inBody1, inBody2, inManifold, ioSettings, pObject1, pObject2 );
++
+ 		if ( !m_pGameListener )
+ 			return;
+ 
+@@ -150,6 +157,11 @@ public:
+ 
+ 	void OnContactRemoved( const JPH::SubShapeIDPair &inSubShapePair )
+ 	{
++		{
++			std::unique_lock lock( m_ActiveContactsLock );
++			m_ActiveContacts.erase( inSubShapePair );
++		}
++
+ 		if ( !m_pGameListener )
+ 			return;
+ 
+@@ -208,6 +220,45 @@ public:
+ 		m_EndTouchEvents.EmplaceBack( uThreadId, JoltPhysicsCollisionInfo( pObject1, pObject2 ) );
+ 	}
+ 
++	void GatherContactsForBody( JPH::BodyID bodyID, std::vector<JoltFrictionContact> &outContacts )
++	{
++		// ponytail: linear scan over active contacts; index by BodyID if high body-count maps show contention.
++		const JPH::BodyLockInterfaceNoLock &bodyInterface = m_PhysicsSystem.GetBodyLockInterfaceNoLock();
++		std::unique_lock lock( m_ActiveContactsLock );
++		for ( auto it = m_ActiveContacts.begin(); it != m_ActiveContacts.end(); )
++		{
++			const JPH::SubShapeIDPair &pair = it->first;
++			const bool bIsBody1 = ( pair.GetBody1ID() == bodyID );
++			const bool bIsBody2 = ( pair.GetBody2ID() == bodyID );
++			if ( !bIsBody1 && !bIsBody2 )
++			{
++				++it;
++				continue;
++			}
++
++			const JPH::BodyID otherID = bIsBody1 ? pair.GetBody2ID() : pair.GetBody1ID();
++			const JPH::Body *pOtherBody = bodyInterface.TryGetBody( otherID );
++			if ( !pOtherBody )
++			{
++				it = m_ActiveContacts.erase( it );
++				continue;
++			}
++
++			JoltPhysicsObject *pOther = reinterpret_cast<JoltPhysicsObject *>( pOtherBody->GetUserData() );
++			if ( pOther && !( pOther->GetCallbackFlags() & CALLBACK_MARKED_FOR_DELETE ) )
++			{
++				const ActiveContact &c = it->second;
++				outContacts.push_back( {
++					pOther,
++					bIsBody1 ? c.m_Normal : -c.m_Normal,
++					bIsBody1 ? c.m_ContactPoint1 : c.m_ContactPoint2,
++					c.m_Friction
++				} );
++			}
++			++it;
++		}
++	}
++
+ 	bool ShouldCollide( JoltPhysicsObject *pObject0, JoltPhysicsObject *pObject1 )
+ 	{
+ 		VJoltAssert( pObject0 != pObject1 );
+@@ -400,7 +451,41 @@ private:
+ 	IPhysicsCollisionEvent	*m_pGameListener = nullptr;
+ 	IPhysicsCollisionSolver *m_pGameSolver = nullptr;
+ 
++	struct ActiveContact
++	{
++		Vector m_Normal;
++		Vector m_ContactPoint1;
++		Vector m_ContactPoint2;
++		float m_Friction;
++	};
++
++	void TrackActiveContact( const JPH::Body &inBody1, const JPH::Body &inBody2, const JPH::ContactManifold &inManifold, const JPH::ContactSettings &inSettings, JoltPhysicsObject *pObject1, JoltPhysicsObject *pObject2 )
++	{
++		const JPH::SubShapeIDPair key( inBody1.GetID(), inManifold.mSubShapeID1, inBody2.GetID(), inManifold.mSubShapeID2 );
++		const bool bPhysical = !inSettings.mIsSensor &&
++			!pObject1->IsFluid() && !pObject2->IsFluid() &&
++			!pObject1->IsTrigger() && !pObject2->IsTrigger() &&
++			inManifold.mRelativeContactPointsOn1.size() > 0;
++
++		std::unique_lock lock( m_ActiveContactsLock );
++		if ( bPhysical )
++		{
++			m_ActiveContacts[key] = {
++				JoltToSource::Unitless( inManifold.mWorldSpaceNormal ),
++				JoltToSource::Distance( inManifold.GetWorldSpaceContactPointOn1( 0 ) ),
++				JoltToSource::Distance( inManifold.GetWorldSpaceContactPointOn2( 0 ) ),
++				inSettings.mCombinedFriction
++			};
++		}
++		else
++		{
++			m_ActiveContacts.erase( key );
++		}
++	}
++
+ 	std::mutex m_ShouldCollideLock;
++	std::mutex m_ActiveContactsLock;
++	std::unordered_map<JPH::SubShapeIDPair, ActiveContact> m_ActiveContacts;
+ 
+ 	class JoltPhysicsCollisionInfo
+ 	{
 diff --git a/vphysics_jolt/vjolt_object.cpp b/vphysics_jolt/vjolt_object.cpp
-index b9085ac..a476e8f 100644
+index b9085ac..8dd59f9 100644
 --- a/vphysics_jolt/vjolt_object.cpp
 +++ b/vphysics_jolt/vjolt_object.cpp
 @@ -37,7 +37,7 @@ JoltPhysicsObject::JoltPhysicsObject( JPH::Body *pBody, JoltPhysicsEnvironment *
@@ -673,7 +964,7 @@ index b9085ac..a476e8f 100644
  	Log_Stub( LOG_VJolt );
  	return false;
  }
-@@ -1037,12 +1053,46 @@ void JoltPhysicsObject::RemoveTrigger()
+@@ -1037,19 +1053,56 @@ void JoltPhysicsObject::RemoveTrigger()
  
  void JoltPhysicsObject::BecomeHinged( int localAxis )
  {
@@ -722,7 +1013,18 @@ index b9085ac..a476e8f 100644
  }
  
  //-------------------------------------------------------------------------------------------------
-@@ -1068,7 +1118,12 @@ void JoltPhysicsObject::OutputDebugInfo() const
+ 
+ IPhysicsFrictionSnapshot *JoltPhysicsObject::CreateFrictionSnapshot()
+ {
+-	return new JoltPhysicsFrictionSnapshot;
++	std::vector<JoltFrictionContact> contacts;
++	if ( m_pEnvironment && m_pEnvironment->GetContactListener() )
++		m_pEnvironment->GetContactListener()->GatherContactsForBody( m_pBody->GetID(), contacts );
++	return new JoltPhysicsFrictionSnapshot( this, std::move( contacts ) );
+ }
+ 
+ void JoltPhysicsObject::DestroyFrictionSnapshot( IPhysicsFrictionSnapshot *pSnapshot )
+@@ -1068,7 +1121,12 @@ void JoltPhysicsObject::OutputDebugInfo() const
  
  void JoltPhysicsObject::SetUseAlternateGravity( bool bSet )
  {
@@ -736,7 +1038,7 @@ index b9085ac..a476e8f 100644
  }
  
  void JoltPhysicsObject::SetCollisionHints( uint32 collisionHints )
-@@ -1219,6 +1274,45 @@ void JoltPhysicsObject::SaveObjectState( JPH::StateRecorder &recorder )
+@@ -1219,6 +1277,45 @@ void JoltPhysicsObject::SaveObjectState( JPH::StateRecorder &recorder )
  	// Lets just not bother serializing these.
  }
  
