@@ -1,7 +1,3 @@
-> [!NOTE]
-> I lost my gemini sub so this project is on hold until i have more tokens to burn.
-> Please report any bugs you find and if you make a PR I will take the time to review!
-
 # Portal 2 — Native Apple Silicon (ARM64) macOS Slopport
 
 > [!CAUTION]
