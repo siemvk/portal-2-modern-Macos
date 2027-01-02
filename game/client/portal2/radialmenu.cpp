@@ -1212,7 +1212,7 @@ void CRadialMenu::OnThink( void )
 		ClearGlowEntity();
 	}
 
-#if defined(POSIX)
+#if defined(POSIX) && !defined(OSX)
 	int dx, dy;
 	engine->GetMouseDelta( dx, dy );
 	m_cursorX += dx;
@@ -1244,7 +1244,7 @@ void CRadialMenu::OnThink( void )
 
 	if ( m_bFirstCentering )
 	{
-#ifndef POSIX
+#if !defined(POSIX) || defined(OSX)
 		LocalToScreen( centerx, centery );
 		vgui::surface()->SurfaceSetCursorPos( centerx, centery );
 #endif
@@ -1275,7 +1275,7 @@ void CRadialMenu::OnThink( void )
 				m_cursorY = centery + cursorDistY;
 			}
 
-#ifndef POSIX
+#if !defined(POSIX) || defined(OSX)
 			LocalToScreen( m_cursorX, m_cursorY );
 			if ( RadialMenuDebug.GetBool() )
 			{

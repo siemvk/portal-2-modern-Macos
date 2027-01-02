@@ -135,7 +135,11 @@ void ClientMenuManagerTaunt::Flush( void )
 		int nPos = pKVData->GetInt( "pos", -1 );
 		V_strncpy( pNew->szPosition, ( ( nPos < 0 || nPos >= 8 ) ? ( "none" ) : ( g_szPositions[ nPos ] ) ), sizeof( pNew->szPosition ) );
 
+		#ifdef NO_STEAM
+		pNew->bOwned = true;
+#else
 		pNew->bOwned = ( nNew == 0 ); // The first one is always available
+#endif
 		pNew->bUsed = false;
 	}
 }
@@ -162,7 +166,11 @@ void ClientMenuManagerTaunt::KeyValueProcessor( IPlayerLocal *pPlayer )
 		}
 		else
 		{
-			pTauntData->bOwned = false;
+			#ifdef NO_STEAM
+			pTauntData->bOwned = true;
+#else
+			pTauntData->bOwned = ( i == 0 );
+#endif
 		}
 
 		if ( ( ( fdKey = TitleDataFieldsDescriptionFindByString( fields, CFmtStr( "MP.taunt.use.%s", szTauntName ) ) ) != NULL ) &&
@@ -310,7 +318,11 @@ void ClientMenuManagerTaunt::SetAllTauntsLocked()
 		TauntStatusData *pTauntData = &(m_TauntData[ i ]);
 		if ( pTauntData->bOwned )
 		{
+			#ifdef NO_STEAM
+			pTauntData->bOwned = true;
+#else
 			pTauntData->bOwned = ( i == 0 ); // The first one is always available
+#endif
 			pTauntData->bUsed = false;
 
 			UpdateStorageChange( pTauntData, UPDATE_STORAGE_OWNED | UPDATE_STORAGE_USED );

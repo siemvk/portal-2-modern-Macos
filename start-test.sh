@@ -104,11 +104,11 @@ EOF
   for item in "$STEAM_DIR/portal2"/*; do
     base="$(basename "$item")"
     case "$base" in bin|cfg|gameinfo.txt) continue ;; esac
-    [ -e "$GAME_DIR/portal2/$base" ] || ln -s "$item" "$GAME_DIR/portal2/$base"
+    [ -e "$GAME_DIR/portal2/$base" ] || ln -sfn "$item" "$GAME_DIR/portal2/$base"
   done
   for item in "$STEAM_DIR/portal2/cfg"/*; do
     base="$(basename "$item")"
-    [ -e "$GAME_DIR/portal2/cfg/$base" ] || ln -s "$item" "$GAME_DIR/portal2/cfg/$base"
+    [ -e "$GAME_DIR/portal2/cfg/$base" ] || ln -sfn "$item" "$GAME_DIR/portal2/cfg/$base"
   done
 fi
 

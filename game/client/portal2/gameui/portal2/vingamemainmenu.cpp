@@ -1338,10 +1338,18 @@ void InGameMainMenu::OnKeyCodePressed( KeyCode code )
 
 #if !defined( _GAMECONSOLE ) 
 	// FIXME : Temporary change for GDC - Steamcontroller is falling into this UI and can't escape properly.
+#if defined( NO_STEAM )
+	case KEY_XBUTTON_LEFT_SHOULDER:
+	case STEAMCONTROLLER_LEFT_BUMPER:
+		BASEMODPANEL_SINGLETON.PlayUISound( UISOUND_ACCEPT );
+		CBaseModPanel::GetSingleton().OpenWindow( WT_FADEOUTTOECONUI, this, true );
+		return;
+#else
 	//case KEY_XBUTTON_LEFT_SHOULDER:
 	case STEAMCONTROLLER_LEFT_BUMPER:
 		engine->ExecuteClientCmd( "open_econui" );
 		return;
+#endif
 #endif
 	}
 

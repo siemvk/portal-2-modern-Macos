@@ -110,7 +110,7 @@ static void OnCancelLanHostWait()
 {
 	s_bWaitingForLanPartner = false;
 	s_bWaitDialogShown = false;
-	engine->ClientCmd( "unpause; disconnect\n" );
+	engine->ClientCmd( "disconnect\n" );
 }
 
 namespace BaseModUI { void UpdateLanCoopHostWait(); }
@@ -132,7 +132,7 @@ void BaseModUI::UpdateLanCoopHostWait()
 	if ( !s_bWaitDialogShown )
 	{
 		s_bWaitDialogShown = true;
-		engine->ClientCmd( "setpause\n" );
+		engine->ClientCmd( "stop_transition_videos_fadeout 0.1\n" );
 		char szIP[128];
 		GetLocalHostIPString( szIP, sizeof( szIP ) );
 		V_snprintf( s_szHostWaitMsg, sizeof( s_szHostWaitMsg ), "Waiting for partner to connect...\nYour IP: %s (port 27015)", szIP );
@@ -156,8 +156,15 @@ void BaseModUI::UpdateLanCoopHostWait()
 	{
 		s_bWaitingForLanPartner = false;
 		s_bWaitDialogShown = false;
-		CBaseModPanel::GetSingleton().CloseAllWindows();
-		engine->ClientCmd( CFmtStr( "unpause; changelevel %s\n", s_szPendingCoopMap ) );
+		CBaseModPanel::GetSingleton().CloseAllWindows( CBaseModPanel::CLOSE_POLICY_EVEN_MSGS );
+		if ( V_stricmp( s_szPendingCoopMap, "mp_coop_lobby_3" ) != 0 )
+		{
+			engine->ClientCmd( CFmtStr( "changelevel %s\n", s_szPendingCoopMap ) );
+		}
+		else
+		{
+			engine->ClientCmd( "gameui_hide\n" );
+		}
 	}
 }
 
@@ -249,7 +256,7 @@ void CStartCoopGame::OnCommand( char const *szCommand )
 		s_bWaitingForLanPartner = true;
 		s_bWaitDialogShown = false;
 		CBaseModPanel::GetSingleton().CloseAllWindows();
-		engine->ClientCmd( "sv_pausable 1; map mp_coop_lobby_3\n" );
+		engine->ClientCmd( "map mp_coop_lobby_3\n" );
 #else
 		CUIGameData::Get()->InitiateOnlineCoopPlay( this, "playonline", sm_szGameMode, sm_szChallengeMap );
 #endif

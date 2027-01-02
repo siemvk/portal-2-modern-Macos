@@ -749,8 +749,15 @@ CEconItemView *CPortal_Player::GetItemInLoadoutSlot( int iLoadoutSlot )
 #endif //!defined( NO_STEAM ) && !defined( NO_STEAM_GAMECOORDINATOR )
 
 
+#if defined( NO_STEAM )
+static void PrecacheLocalCosmetics();
+#endif
 void CPortal_Player::Precache( void )
 {
+#if defined( NO_STEAM )
+	PrecacheLocalCosmetics();
+#endif
+
 	BaseClass::Precache();
 
 	PrecacheScriptSound( "PortalPlayer.EnterPortal" );
@@ -951,6 +958,143 @@ void CPortal_Player::GiveDefaultItems( void )
 //-----------------------------------------------------------------------------
 // Purpose: Sets  specific defaults.
 //-----------------------------------------------------------------------------
+#if defined( NO_STEAM )
+struct LocalCosmeticItem_t
+{
+	int id;
+	char slot[16];
+	char ballbotMdl[128];
+	char eggbotMdl[128];
+};
+
+static CUtlVector<LocalCosmeticItem_t> s_LocalCosmetics;
+static bool s_bLocalCosmeticsLoaded = false;
+
+static void LoadLocalCosmetics()
+{
+	if ( s_bLocalCosmeticsLoaded )
+		return;
+	s_bLocalCosmeticsLoaded = true;
+
+	KeyValues *kv = new KeyValues( "items_game" );
+	if ( !kv->LoadFromFile( filesystem, "scripts/items/items_game.txt", "GAME" ) )
+	{
+		kv->deleteThis();
+		return;
+	}
+	KeyValues *pItems = kv->FindKey( "items" );
+	if ( pItems )
+	{
+		for ( KeyValues *pSub = pItems->GetFirstTrueSubKey(); pSub; pSub = pSub->GetNextTrueSubKey() )
+		{
+			const char *szId = pSub->GetName();
+			if ( !szId || !V_stricmp( szId, "default" ) || !V_stricmp( szId, "0" ) )
+				continue;
+			const char *szSlot = pSub->GetString( "item_slot", "" );
+			if ( V_stricmp( szSlot, "head" ) != 0 && V_stricmp( szSlot, "misc" ) != 0 && V_stricmp( szSlot, "skin" ) != 0 )
+				continue;
+
+			const char *szDefaultMdl = pSub->GetString( "model_player", "" );
+			const char *szBall = szDefaultMdl;
+			const char *szEgg = szDefaultMdl;
+			if ( KeyValues *pPerClass = pSub->FindKey( "model_player_per_class" ) )
+			{
+				const char *b = pPerClass->GetString( "ballbot", "" );
+				const char *e = pPerClass->GetString( "eggbot", "" );
+				if ( b && b[0] ) szBall = b;
+				if ( e && e[0] ) szEgg = e;
+			}
+			if ( ( !szBall || !szBall[0] ) && ( !szEgg || !szEgg[0] ) )
+				continue;
+
+			LocalCosmeticItem_t item;
+			item.id = atoi( szId );
+			V_strncpy( item.slot, szSlot, sizeof( item.slot ) );
+			V_strncpy( item.ballbotMdl, szBall ? szBall : "", sizeof( item.ballbotMdl ) );
+			V_strncpy( item.eggbotMdl, szEgg ? szEgg : "", sizeof( item.eggbotMdl ) );
+			s_LocalCosmetics.AddToTail( item );
+		}
+	}
+	kv->deleteThis();
+}
+
+static const char *FindLocalCosmeticModel( const char *slot, int id, bool bBallbot )
+{
+	if ( id <= 0 )
+		return NULL;
+	LoadLocalCosmetics();
+	for ( int i = 0; i < s_LocalCosmetics.Count(); ++i )
+	{
+		if ( s_LocalCosmetics[i].id == id && V_stricmp( s_LocalCosmetics[i].slot, slot ) == 0 )
+		{
+			const char *m = bBallbot ? s_LocalCosmetics[i].ballbotMdl : s_LocalCosmetics[i].eggbotMdl;
+			if ( !m || !m[0] )
+				m = bBallbot ? s_LocalCosmetics[i].eggbotMdl : s_LocalCosmetics[i].ballbotMdl;
+			return ( m && m[0] ) ? m : NULL;
+		}
+	}
+	return NULL;
+}
+
+static void PrecacheLocalCosmetics()
+{
+	if ( !g_pGameRules || !g_pGameRules->IsMultiplayer() )
+		return;
+	LoadLocalCosmetics();
+	for ( int i = 0; i < s_LocalCosmetics.Count(); ++i )
+	{
+		if ( s_LocalCosmetics[i].ballbotMdl[0] ) CBaseEntity::PrecacheModel( s_LocalCosmetics[i].ballbotMdl );
+		if ( s_LocalCosmetics[i].eggbotMdl[0] ) CBaseEntity::PrecacheModel( s_LocalCosmetics[i].eggbotMdl );
+	}
+}
+
+static void ApplyLocalWearableSlot( CPortal_Player *pPlayer, const char *wearableClass, const char *mdl )
+{
+	if ( !mdl || !mdl[0] )
+	{
+		pPlayer->RemovePlayerWearable( wearableClass );
+		return;
+	}
+	pPlayer->GivePlayerWearable( wearableClass );
+	CBaseCombatWeapon *pWeapon = pPlayer->Weapon_OwnsThisType( wearableClass, 0 );
+	if ( pWeapon )
+	{
+		int idx = CBaseEntity::PrecacheModel( mdl );
+		pWeapon->SetModel( mdl );
+		pWeapon->m_iWorldModelIndex = idx;
+		pWeapon->SetWeaponVisible( true );
+	}
+}
+
+static void ApplyLocalCosmetics( CPortal_Player *pPlayer )
+{
+	if ( !pPlayer || !g_pGameRules || !g_pGameRules->IsMultiplayer() )
+		return;
+	bool bBallbot = ( pPlayer->GetTeamNumber() == TEAM_BLUE );
+	const char *szSkin = engine->GetClientConVarValue( pPlayer->entindex(), "cl_p2_cosmetic_skin" );
+	const char *szHead = engine->GetClientConVarValue( pPlayer->entindex(), "cl_p2_cosmetic_head" );
+	const char *szMisc = engine->GetClientConVarValue( pPlayer->entindex(), "cl_p2_cosmetic_misc" );
+
+	int skinId = ( szSkin && szSkin[0] ) ? atoi( szSkin ) : 0;
+	const char *skinMdl = FindLocalCosmeticModel( "skin", skinId, bBallbot );
+	if ( skinMdl )
+	{
+		CBaseEntity::PrecacheModel( skinMdl );
+		pPlayer->SetModel( skinMdl );
+	}
+	else
+	{
+		pPlayer->SetModel( bBallbot ? "models/player/ballbot/ballbot.mdl" : "models/player/eggbot/eggbot.mdl" );
+	}
+
+	int headId = ( szHead && szHead[0] ) ? atoi( szHead ) : 0;
+	ApplyLocalWearableSlot( pPlayer, bBallbot ? "weapon_promo_helmet_ball" : "weapon_promo_helmet_egg", FindLocalCosmeticModel( "head", headId, bBallbot ) );
+
+	int miscId = ( szMisc && szMisc[0] ) ? atoi( szMisc ) : 0;
+	ApplyLocalWearableSlot( pPlayer, bBallbot ? "weapon_promo_antenna_ball" : "weapon_promo_antenna_egg", FindLocalCosmeticModel( "misc", miscId, bBallbot ) );
+}
+#endif
+
 void CPortal_Player::Spawn(void)
 {
 	Precache();
@@ -977,6 +1121,8 @@ void CPortal_Player::Spawn(void)
 	{
 		VerifySOCache();
 	}
+#else
+	ApplyLocalCosmetics( this );
 #endif
 
 	// For the ratings, we don't need to bleed -- jdw
@@ -2270,7 +2416,11 @@ void CPortal_Player::PlayerTransitionCompleteThink( void )
 	Q_snprintf( szClientCmd, sizeof(szClientCmd), "%s %f\n", szVideoCommand, 1.5f );
 	engine->ClientCommand( edict(), szClientCmd );
 
-	if ( mp_dev_wait_for_other_player.GetBool() && ( PortalMPGameRules() && !PortalMPGameRules()->IsCommunityCoopHub() ) )
+	if ( mp_dev_wait_for_other_player.GetBool() && ( PortalMPGameRules() && !PortalMPGameRules()->IsCommunityCoopHub() )
+#if defined( NO_STEAM )
+		&& !PortalMPGameRules()->IsLobbyMap()
+#endif
+		)
 	{
 		// We wanted to wait for the other player
 		if ( PortalMPGameRules() && ( !PortalMPGameRules()->IsPlayerDataReceived( 0 ) || !PortalMPGameRules()->IsPlayerDataReceived( 1 ) ) )
@@ -2901,6 +3051,13 @@ void CPortal_Player::PlayerRunCommand(CUserCmd *ucmd, IMoveHelper *moveHelper)
 bool CPortal_Player::ClientCommand( const CCommand &args )
 {
 	const char *pcmd = args[0];
+#if defined( NO_STEAM )
+	if ( FStrEq( pcmd, "p2_cosmetic_apply" ) )
+	{
+		ApplyLocalCosmetics( this );
+		return true;
+	}
+#endif
 	if ( FStrEq( pcmd, "taunt" ) )
 	{
 		if ( args.ArgC() > 1 )

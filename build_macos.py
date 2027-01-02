@@ -1578,7 +1578,7 @@ done
 if [ -d "$STEAM_DIR/portal2/cfg" ]; then
   for item in "$STEAM_DIR/portal2/cfg"/*; do
     base="$(basename "$item")"
-    [ -e "$RUN_DIR/portal2/cfg/$base" ] || ln -s "$item" "$RUN_DIR/portal2/cfg/$base"
+    [ -e "$RUN_DIR/portal2/cfg/$base" ] || ln -sfn "$item" "$RUN_DIR/portal2/cfg/$base"
   done
 fi
 

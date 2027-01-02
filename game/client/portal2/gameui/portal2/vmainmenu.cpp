@@ -1200,7 +1200,6 @@ CEG_NOINLINE void MainMenu::ApplySchemeSettings(IScheme *pScheme)
 		static const char *s_UnsupportedButtons[] = {
 			"BtnPlayCommunityMaps",
 			"BtnCreateChambers",
-			"BtnEconUI",
 			"BtnPlaytestDemos",
 			"BtnStatsAndAchievements",
 			"BtnCommunity",
